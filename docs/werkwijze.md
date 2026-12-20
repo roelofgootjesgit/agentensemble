@@ -71,13 +71,17 @@ Gebruik alleen vertrouwde issues en repositories. Code, issues en patches worden
 
 ## Verificatie en beperkingen
 
-Met Node.js 20 of hoger kun je de workflow opnieuw opbouwen met node scripts/build-cursor-workflow.js en de lokale controles uitvoeren met node --test tests/*.test.js. De generator gebruikt de bestaande reviewworkflow als bron. Bewerk bij wijzigingen de generator en controleer de gegenereerde JSON in dezelfde PR.
+Met Node.js 20 of hoger kun je de workflow opnieuw opbouwen met `node scripts/build-cursor-workflow.js` en de lokale controles uitvoeren met `node --test tests/*.test.js`. De generator gebruikt de bestaande reviewworkflow als bron. Bewerk bij wijzigingen de generator en controleer de gegenereerde JSON in dezelfde PR.
 
-De lokale tests controleren configuratie, identiteit, statusovergangen en enkele foutpaden. De workflow is daarnaast in n8n Cloud geïmporteerd en in stand off succesvol uitgevoerd. Daarbij zijn geen modelaanroepen gedaan. Credentialkoppeling en de volledige Cursor- en Claude-route zijn nog niet getest. Test na import eerst off. Een volledige proef vereist bestaande credentials en toestemming voor de betaalde stappen.
+De lokale tests controleren configuratie, identiteit, statusovergangen en foutpaden. De workflow is in n8n Cloud geïmporteerd en in stand off uitgevoerd. De Goudkompas-pilot is met bestaande credentials uitgevoerd. Cursor voltooide de run en op [PR 2](https://github.com/roelofgootjesgit/goldbump/pull/2) is een [Claude-verslag](https://github.com/roelofgootjesgit/goldbump/pull/2#issuecomment-7887076401) gepubliceerd voor de beoordeelde commit.
+
+Tijdens de pilot herkende de eerste PR-controle de geldige link niet. De controle gebruikt nu een strikte GitHub-linkvergelijking zonder afhankelijkheid van een URL-global. Claude gaf toelichting gevolgd door een geldig JSON-codeblok. De parser accepteert nu ook die vorm en blijft de volledigheid en het schema controleren. De bestaande Claude-respons is voor publicatie hergebruikt met een controle op dezelfde head en basis. De tijdelijke pin is daarna verwijderd.
+
+De volledige route bevat geen automatische herstel- of mergelus. Bij nieuwe wijzigingen is een nieuwe review nodig. Een modeloordeel blijft adviserend en geeft geen formele GitHub-goedkeuring. Bewaak kosten bij de providers en controleer actuele limieten.
 
 ## Eerste toepassing
 
-Het afzonderlijke project Goudkompas staat in roelofgootjesgit/goldbump. Issue 1 bevat de opdracht en vaste fictieve testdata. De basis bevat projectinstructies. In n8n Cloud staat een afzonderlijke kopie met deze repo en dit issue, in stand off. De off-route is succesvol uitgevoerd. Credentials zijn nog niet gekoppeld en er is vanuit deze voorbereiding geen Cursor-run of Claude-review gestart.
+Het afzonderlijke project Goudkompas staat in roelofgootjesgit/goldbump. Issue 1 bevat de opdracht en vaste fictieve testdata. PR 2 bevat de eerste versie en is niet automatisch gemerged. De n8n-kopie is na de proef teruggezet op off. De herbruikbare export bevat geen credentials.
 
 ## Referenties
 
