@@ -7,7 +7,13 @@ Een gedeelde werkwijze voor softwareprojecten. Eén afgebakende opdracht, één 
 - **Agentensemble** bevat herbruikbare instructies, taaktemplates en de n8n-reviewworkflow.
 - **Het project** bevat de productcode, tests en eigen instructies in `AGENTS.md`.
 - **n8n** voert de geconfigureerde review uit. Credentials blijven in n8n.
-- **Cursor** gebruikt het taaktemplate en de projectcontext om te bouwen. De workflow start Cursor nog niet automatisch.
+- **Cursor** gebruikt de taak en projectcontext om te bouwen. De nieuwe n8n-workflow kan Cursor starten en na een geslaagde run de PR aan Claude overdragen.
+
+Lees [de volledige werkwijze](docs/werkwijze.md) voor de inrichting, kosten, contextoverdracht en beperkingen.
+
+## Cursor en Claude samen
+
+Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaardstand is off. Selecteer de bestaande credentials in n8n en vul de doelrepo en het issuenummer in bij Instellingen. De eigenaar beslist wanneer mode op start gaat. Zie de volledige werkwijze voor statuscontrole en herreview.
 
 ## Review uitvoeren
 
@@ -23,8 +29,8 @@ De review is adviserend. Er worden geen branches gemerged, regels gewijzigd of C
 
 ## Werkwijze
 
-Gebruik `templates/task.md` voor één samenhangende opdracht. Geef Cursor de opdracht en de relevante projectinstructies. Laat tests draaien en open een PR. De reviewworkflow gebruikt de PR-head als vaste referentie. GPT-triage is optioneel bij bevindingen. De eigenaar beslist over de merge en over het starten van betaalde runs.
+Gebruik `templates/task.md` voor één samenhangende opdracht. Leg de taak vast in een GitHub-issue en de projectinstructies in AGENTS.md. De gecombineerde workflow kan de bouw en Claude-review uitvoeren. Voor losse PR's en optionele GPT-triage blijft de bestaande reviewworkflow beschikbaar. De eigenaar beslist over de merge en over het starten van betaalde runs.
 
 ## Controle
 
-Met Node.js 20 of hoger voer je `node --test tests/*.test.js` uit. Deze tests gebruiken lokale voorbeeldgegevens en roepen geen externe diensten aan. Een echte n8n-import en credentialkoppeling moeten nog in je eigen omgeving worden getest.
+Met Node.js 20 of hoger voer je `node --test tests/*.test.js` uit. De gecombineerde workflow bouw je opnieuw met `node scripts/build-cursor-workflow.js`. De tests gebruiken lokale voorbeeldgegevens en roepen geen externe diensten aan. Een n8n Cloud-import, een uitgeschakelde uitvoering en de Goudkompas-pilot zijn gecontroleerd. De pilot gebruikte bestaande credentials en vereiste herstel van twee koppelingsfouten. Zie de werkwijze voor de beperkingen en de handmatige herreview.
