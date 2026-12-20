@@ -262,7 +262,7 @@
         "jsonBody": "={{ JSON.stringify({agentId: $json.agentId, prompt: {text: $json.prompt}, repos: [{url: 'https://github.com/' + $json.repository, startingRef: $json.baseSha}], workOnCurrentBranch: false, autoCreatePR: true}) }}"
       },
       "position": [
-        1980,
+        2200,
         -180
       ]
     },
@@ -281,7 +281,7 @@
         "genericAuthType": "httpTemplatedCustomAuth"
       },
       "position": [
-        1540,
+        2200,
         120
       ]
     },
@@ -294,7 +294,7 @@
         "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const agent = r.agent || r;\n  const run = r.run || {};\n  const runId = run.id || agent.latestRunId;\n  if (agent.id !== c.agentId || !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(runId || ''))\n    throw new Error('Geen passende Cursor-run. Controleer de bestaande run voor je opnieuw start.');\n  return [{ json: { agentId: c.agentId, runId } }];"
       },
       "position": [
-        2200,
+        2420,
         0
       ]
     },
@@ -313,7 +313,7 @@
         "genericAuthType": "httpTemplatedCustomAuth"
       },
       "position": [
-        2420,
+        2640,
         0
       ]
     },
@@ -326,7 +326,7 @@
         "jsCode": "const r = $input.first().json;\n  const run = r.run || r;\n  const t = $('Cursor run kiezen').first().json;\n  if (run.id !== t.runId || run.agentId !== t.agentId) throw new Error('Cursor gaf een andere run terug.');\n  const active = ['CREATING', 'RUNNING', 'WAITING_FOR_BACKGROUND_WORK'].includes(run.status);\n  if (!active && !['FINISHED', 'ERROR', 'CANCELLED', 'EXPIRED'].includes(run.status))\n    throw new Error('Onbekende Cursor-status ' + run.status);\n  return [{ json: { ...t, status: run.status, active, poll: $runIndex + 1,\n    keepPolling: active && $runIndex < 29, branches: run.git?.branches || [] } }];"
       },
       "position": [
-        2640,
+        2860,
         0
       ]
     },
@@ -360,7 +360,7 @@
         "options": {}
       },
       "position": [
-        2860,
+        3080,
         0
       ]
     },
@@ -374,7 +374,7 @@
         "unit": "seconds"
       },
       "position": [
-        2860,
+        3080,
         -220
       ]
     },
@@ -387,7 +387,7 @@
         "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const matches = [];\n  for (const b of r.branches || []) {\n    let url;\n    try { url = new URL(b.prUrl); } catch { continue; }\n    const parts = url.pathname.split('/').filter(Boolean);\n    if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password ||\n        url.search || url.hash || parts.length !== 4 || parts.slice(0, 2).join('/').toLowerCase() !== c.repository ||\n        parts[2] !== 'pull' || !/^[1-9][0-9]*$/.test(parts[3]) ||\n        typeof b.branch !== 'string' || !b.branch) continue;\n    matches.push({ number: Number(parts[3]), branch: b.branch });\n  }\n  const unique = [...new Map(matches.map(x => [x.number, x])).values()];\n  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && r.status === 'FINISHED' && unique.length === 1;\n  return [{ json: { ...r, readyForReview: ready, pr_number: ready ? unique[0].number : null,\n    pr_branch: ready ? unique[0].branch : null,\n    message: r.active ? 'Run nog actief. Gebruik status met hetzelfde issue.' :\n      ready ? 'PR gevonden voor Claude-review.' : 'Controleer de run en PR. Er volgt geen automatische review.' } }];"
       },
       "position": [
-        3080,
+        3300,
         140
       ]
     },
@@ -421,7 +421,7 @@
         "options": {}
       },
       "position": [
-        3300,
+        3520,
         140
       ]
     },
@@ -434,7 +434,7 @@
         "jsCode": "return $input.all();"
       },
       "position": [
-        3520,
+        3740,
         400
       ]
     },
@@ -453,7 +453,7 @@
         "genericAuthType": "httpTemplatedCustomAuth"
       },
       "position": [
-        3520,
+        3740,
         140
       ]
     },
@@ -466,7 +466,7 @@
         "jsCode": "const agent = $input.first().json;\n  const run = $('Cursor run kiezen').first().json;\n  if (agent.id !== run.agentId || agent.latestRunId !== run.runId)\n    throw new Error('Cursor heeft een andere laatste run. Controleer de PR voordat je reviewt.');\n  return $('Cursor resultaat').all();"
       },
       "position": [
-        3740,
+        3960,
         140
       ]
     },
@@ -479,7 +479,7 @@
         "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const task = $('Bereid opdracht').first().json;\n  return [{ json: { repository: c.repository, pr_number: r.pr_number, pr_branch: r.pr_branch,\n    review_enabled: true, publish_comment: c.publish_comment === true, gpt_triage: false,\n    claude_model: c.claude_model, max_diff_chars: c.max_diff_chars, max_output_tokens: c.max_output_tokens,\n    extra_context: 'Oorspronkelijke opdracht op basiscommit ' + task.baseSha + ':\\n' + task.prompt } }];"
       },
       "position": [
-        3960,
+        4180,
         140
       ]
     },
@@ -489,7 +489,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4180,
+        4400,
         140
       ],
       "parameters": {
@@ -502,7 +502,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        4400,
+        4620,
         140
       ],
       "parameters": {
@@ -538,7 +538,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4620,
+        4840,
         140
       ],
       "parameters": {
@@ -551,7 +551,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        4840,
+        5060,
         140
       ],
       "parameters": {
@@ -587,7 +587,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5060,
+        5280,
         140
       ],
       "parameters": {
@@ -623,7 +623,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5280,
+        5500,
         140
       ],
       "parameters": {
@@ -636,7 +636,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5500,
+        5720,
         140
       ],
       "parameters": {
@@ -672,7 +672,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5720,
+        5940,
         140
       ],
       "parameters": {
@@ -685,7 +685,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5940,
+        6160,
         140
       ],
       "parameters": {
@@ -717,7 +717,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6160,
+        6380,
         140
       ],
       "parameters": {
@@ -730,7 +730,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6380,
+        6600,
         140
       ],
       "parameters": {
@@ -743,7 +743,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        6600,
+        6820,
         140
       ],
       "parameters": {
@@ -779,7 +779,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6820,
+        7040,
         140
       ],
       "parameters": {
@@ -792,7 +792,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        7040,
+        7260,
         140
       ],
       "parameters": {
@@ -826,7 +826,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        7260,
+        7480,
         140
       ],
       "parameters": {
@@ -866,7 +866,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        7480,
+        7700,
         140
       ],
       "parameters": {
