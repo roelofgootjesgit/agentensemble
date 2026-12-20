@@ -141,14 +141,10 @@ code('Cursor resultaat', function () {
   const c = $('Controleer opdracht').first().json;
   const matches = [];
   for (const b of r.branches || []) {
-    let url;
-    try { url = new URL(b.prUrl); } catch { continue; }
-    const parts = url.pathname.split('/').filter(Boolean);
-    if (url.protocol !== 'https:' || url.host !== 'github.com' || url.username || url.password ||
-        url.search || url.hash || parts.length !== 4 || parts.slice(0, 2).join('/').toLowerCase() !== c.repository ||
-        parts[2] !== 'pull' || !/^[1-9][0-9]*$/.test(parts[3]) ||
-        typeof b.branch !== 'string' || !b.branch) continue;
-    matches.push({ number: Number(parts[3]), branch: b.branch });
+    const match = typeof b.prUrl === 'string' && b.prUrl.match(/^https:\/\/github\.com\/([^/?#]+)\/([^/?#]+)\/pull\/([1-9][0-9]*)$/i);
+    if (!match || (match[1] + '/' + match[2]).toLowerCase() !== String(c.repository).toLowerCase() ||
+        !Number.isSafeInteger(Number(match[3])) || typeof b.branch !== 'string' || !b.branch) continue;
+    matches.push({ number: Number(match[3]), branch: b.branch });
   }
   const unique = [...new Map(matches.map(x => [x.number, x])).values()];
   const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && r.status === 'FINISHED' && unique.length === 1;
@@ -199,12 +195,15 @@ nodes.find(n => n.name === 'Claude oordeel').parameters.jsCode = body(function (
   const text = (a.content || []).filter(x => x.type === 'text').map(x => x.text).join(String.fromCharCode(10)).trim();
   if (a.stop_reason !== 'end_turn' || !text) throw new Error('Claude-antwoord is onvolledig.');
   const fence = String.fromCharCode(96).repeat(3);
+  const lines = text.split(/\r?\n/);
   let raw = text;
-  if (raw.startsWith(fence) && raw.endsWith(fence)) {
-    const newline = raw.indexOf(String.fromCharCode(10));
-    if (newline < 0 || ![fence, fence + 'json'].includes(raw.slice(0, newline).trim().toLowerCase()))
-      throw new Error('Ongeldig JSON-codeblok.');
-    raw = raw.slice(newline + 1, -3).trim();
+  if (lines[lines.length - 1].trim() === fence) {
+    let opening = -1;
+    for (let i = lines.length - 2; i >= 0; i--) {
+      const line = lines[i].trim().toLowerCase();
+      if (line === fence || line === fence + 'json') { opening = i; break; }
+    }
+    if (opening >= 0) raw = lines.slice(opening + 1, -1).join(String.fromCharCode(10)).trim();
   }
   let r;
   try { r = JSON.parse(raw); } catch { throw new Error('Claude gaf geen geldig JSON-oordeel.'); }
