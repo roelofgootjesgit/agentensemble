@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="nl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Werkboncalculator</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { font: 16px/1.5 system-ui, sans-serif; background: #f3f5f7; color: #17212b; margin: 0; }
+    main { max-width: 580px; margin: 32px auto; padding: 24px; background: white; border-radius: 16px; }
+    h1 { line-height: 1.15; margin-top: 0; }
+    label { display: grid; gap: 5px; margin: 12px 0; font-weight: 600; }
+    input, select, button { font: inherit; padding: 10px; border: 1px solid #aeb8c2; border-radius: 8px; width: 100%; }
+    .time { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    button { background: #164e63; color: white; border: 0; cursor: pointer; margin-top: 12px; }
+    dl { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; }
+    dd { margin: 0; text-align: right; }
+    .total { font-weight: 700; border-top: 1px solid #aeb8c2; padding-top: 8px; }
+    #error { color: #a12020; }
+    @media (max-width: 620px) { main { margin: 12px; padding: 18px; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Werkboncalculator</h1>
+    <p>Bereken arbeid, materiaal en het totaal voor een werkbon.</p>
+    <form id="form">
+      <div class="time">
+        <label>Uren <input name="hours" type="number" min="0" max="10000" step="1" value="8" required></label>
+        <label>Minuten <input name="minutes" type="number" min="0" max="59" step="1" value="0" required></label>
+      </div>
+      <label>Uurtarief (€) <input name="rate" inputmode="decimal" value="50,00" required></label>
+      <label>Materiaal (€) <input name="materials" inputmode="decimal" value="100,00" required></label>
+      <label>Zelf gekozen btw-percentage <input name="vat" type="number" min="0" max="100" step="1" value="0" required></label>
+      <button type="submit">Bereken</button>
+    </form>
+    <p id="error" role="alert"></p>
+    <section aria-live="polite">
+      <h2>Overzicht</h2>
+      <dl>
+        <dt>Arbeid</dt><dd id="labor">—</dd>
+        <dt>Materiaal</dt><dd id="materials">—</dd>
+        <dt>Subtotaal</dt><dd id="subtotal">—</dd>
+        <dt>Btw</dt><dd id="tax">—</dd>
+        <dt class="total">Totaal</dt><dd class="total" id="total">—</dd>
+      </dl>
+    </section>
+  </main>
+  <script src="calculator.js"></script>
+  <script>
+    const form = document.getElementById("form");
+    const format = new Intl.NumberFormat("nl-NL", { style: "currency", currency: "EUR" });
+    const output = { labor: "laborCents", materials: "materialsCents", subtotal: "subtotalCents", tax: "taxCents", total: "totalCents" };
+    function render(event) {
+      if (event) event.preventDefault();
+      const f = new FormData(form);
+      try {
+        const result = WerkbonCalculator.calculate({
+          hours: Number(f.get("hours")), minutes: Number(f.get("minutes")),
+          rateCents: WerkbonCalculator.euroToCents(f.get("rate")),
+          materialsCents: WerkbonCalculator.euroToCents(f.get("materials")),
+          vatPercent: Number(f.get("vat"))
+        });
+        document.getElementById("error").textContent = "";
+        for (const [id, key] of Object.entries(output)) document.getElementById(id).textContent = format.format(result[key] / 100);
+      } catch (error) {
+        document.getElementById("error").textContent = error.message;
+        for (const id of Object.keys(output)) document.getElementById(id).textContent = "—";
+      }
+    }
+    form.addEventListener("submit", render);
+    render();
+  </script>
+</body>
+</html>
