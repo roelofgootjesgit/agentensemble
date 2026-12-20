@@ -50,6 +50,10 @@ test('task includes pinned base, project instructions and full issue', () => {
   assert.equal(task.baseSha, 'a'.repeat(40));
   assert.match(task.prompt, /Lees de tests/);
   assert.match(task.prompt, /Bouw een pagina/);
+  const handoff = run('Koppel PR-review', { pr_number: 12, pr_branch: 'cursor/demo' }, {
+    'Controleer opdracht': config, 'Bereid opdracht': task,
+  });
+  assert.ok(handoff.extra_context.includes(task.prompt));
   assert.throws(() => run('Bereid opdracht', { ...issue, state: 'closed' }, context));
   assert.throws(() => run('Bereid opdracht', { ...issue, pull_request: {} }, context));
 });
