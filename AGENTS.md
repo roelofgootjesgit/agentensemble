@@ -1,0 +1,11 @@
+# Werkwijze voor Agentensemble
+
+Houd wijzigingen klein en samenhangend. Gebruik één taak met doel, scope en acceptatiecriteria.
+
+- Lees de projectinstructies van het doelproject voordat je werk uitvoert.
+- Bouw en test binnen de afgesproken scope.
+- Geef de reviewer de volledige diff en de exacte commit-SHA.
+- Laat Claude de eindversie beoordelen. Gebruik GPT-triage bij onopgeloste bevindingen.
+- Stop bij ontbrekende context, veranderde SHA, onduidelijke toestemming of onverwachte kosten.
+- De eigenaar beslist over merges en toestemming voor betaalde runs.
+- Plaats nooit credentials, privégesprekken of klantgegevens in deze repository.
