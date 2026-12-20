@@ -14,8 +14,8 @@ function run(name, input, context = {}, index = 0) {
     return { first: () => item, all: () => [item] };
   };
   const inputItems = Array.isArray(input) ? input.map(json => ({ json })) : [{ json: input }];
-  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', nodes.get(name).parameters.jsCode);
-  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer)[0].json;
+  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', 'URL', nodes.get(name).parameters.jsCode);
+  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer, undefined)[0].json;
 }
 test('workflow is inactive, has unique nodes and has no embedded credentials', () => {
   assert.equal(workflow.active, false);
@@ -96,4 +96,26 @@ test('Claude parser accepts a complete JSON fence and rejects truncated output',
       String.fromCharCode(10) + fence }] };
   assert.equal(run('Claude oordeel', response).verdict, 'APPROVE');
   assert.throws(() => run('Claude oordeel', { ...response, stop_reason: 'max_tokens' }));
+});
+
+test('PR-link works without a URL global and rejects noncanonical links', () => {
+  const context = { 'Controleer opdracht': config };
+  const branch = { branch: 'cursor/demo', prUrl: 'https://github.com/roelofgootjesgit/goldbump/pull/12' };
+  const result = run('Cursor resultaat', { status: 'FINISHED', branches: [branch] }, context);
+  assert.equal(result.pr_number, 12);
+  for (const prUrl of [
+    'https://github.com.evil.example/roelofgootjesgit/goldbump/pull/12',
+    'https://user@github.com/roelofgootjesgit/goldbump/pull/12',
+    branch.prUrl + '?x=1', branch.prUrl + '#comment', branch.prUrl + '/files',
+    'https://github.com/other/repo/pull/12',
+  ]) assert.equal(run('Cursor resultaat', { status: 'FINISHED', branches: [{ ...branch, prUrl }] }, context).readyForReview, false);
+  assert.equal(run('Cursor resultaat', { status: 'FINISHED', branches: [branch, { ...branch, prUrl: branch.prUrl.replace('/12', '/13') }] }, context).readyForReview, false);
+});
+test('Claude parser accepts a trailing JSON fence after prose and rejects invalid output', () => {
+  const fence = String.fromCharCode(96).repeat(3);
+  const json = JSON.stringify({ verdict: 'APPROVE', findings: ['Controlepunt'] });
+  const response = { stop_reason: 'end_turn', content: [{ type: 'text', text: 'Toelichting.\n' + fence + 'json\n' + json + '\n' + fence }] };
+  assert.equal(run('Claude oordeel', response).verdict, 'APPROVE');
+  assert.throws(() => run('Claude oordeel', { ...response, content: [{ type: 'text', text: 'Toelichting.\n' + fence + 'json\n{' }] }));
+  assert.throws(() => run('Claude oordeel', { ...response, content: [{ type: 'text', text: JSON.stringify({ verdict: 'APPROVE', findings: [1] }) }] }));
 });
