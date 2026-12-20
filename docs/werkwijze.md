@@ -73,7 +73,7 @@ Gebruik alleen vertrouwde issues en repositories. Code, issues en patches worden
 
 Met Node.js 20 of hoger kun je de workflow opnieuw opbouwen met node scripts/build-cursor-workflow.js en de lokale controles uitvoeren met node --test tests/*.test.js. De generator gebruikt de bestaande reviewworkflow als bron. Bewerk bij wijzigingen de generator en controleer de gegenereerde JSON in dezelfde PR.
 
-De lokale tests controleren configuratie, identiteit, statusovergangen en enkele foutpaden. Ze voeren geen n8n-import, echte Cursor-run of Claude-aanroep uit. Test na import eerst off. Een volledige proef vereist bestaande credentials en toestemming voor de betaalde stappen.
+De lokale tests controleren configuratie, identiteit, statusovergangen en enkele foutpaden. De workflow is daarnaast in n8n Cloud geïmporteerd en in stand off succesvol uitgevoerd. Daarbij zijn geen modelaanroepen gedaan. Credentialkoppeling en de volledige Cursor- en Claude-route zijn nog niet getest. Test na import eerst off. Een volledige proef vereist bestaande credentials en toestemming voor de betaalde stappen.
 
 ## Eerste toepassing
 
