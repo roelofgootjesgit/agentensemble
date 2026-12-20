@@ -233,6 +233,12 @@ for (const [a, b] of [['Controleer instellingen', 'Lees PR'], ['Lees PR', 'Contr
   ['Herlees eindhead', 'Controleer eindhead'], ['Controleer eindhead', 'Publiceren'],
   ['Plaats commentaar', 'Resultaat']]) link(a, b);
 link('Publiceren', 'Plaats commentaar'); link('Publiceren', 'Resultaat', 1);
+// Keep the start/status branches separate from their decision node.
+for (const node of nodes) {
+  if (node.position[0] >= 2200) node.position[0] += 220;
+}
+start.position = [2200, -180];
+nodes.find(n => n.name === 'Lees Cursor agent').position = [2200, 120];
 const workflow = { name: 'Agentensemble – Cursor bouwt en Claude reviewt', active: false, nodes, connections,
   settings: { executionOrder: 'v1' }, pinData: {} };
 fs.writeFileSync(path.join(root, 'n8n/agentensemble-cursor-claude.json'), JSON.stringify(workflow, null, 2) + '\n');
