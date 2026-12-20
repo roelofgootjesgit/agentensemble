@@ -77,7 +77,7 @@ De lokale tests controleren configuratie, identiteit, statusovergangen en enkele
 
 ## Eerste toepassing
 
-Het afzonderlijke project Goudkompas staat in roelofgootjesgit/goldbump. Issue 1 bevat de opdracht en vaste fictieve testdata. De basis bevat projectinstructies. Er is vanuit deze voorbereiding nog geen Cursor-run of Claude-review gestart.
+Het afzonderlijke project Goudkompas staat in roelofgootjesgit/goldbump. Issue 1 bevat de opdracht en vaste fictieve testdata. De basis bevat projectinstructies. In n8n Cloud staat een afzonderlijke kopie met deze repo en dit issue, in stand off. De off-route is succesvol uitgevoerd. Credentials zijn nog niet gekoppeld en er is vanuit deze voorbereiding geen Cursor-run of Claude-review gestart.
 
 ## Referenties
 
