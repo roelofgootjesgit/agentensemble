@@ -33,4 +33,4 @@ Gebruik `templates/task.md` voor één samenhangende opdracht. Leg de taak vast 
 
 ## Controle
 
-Met Node.js 20 of hoger voer je `node --test tests/*.test.js` uit. De gecombineerde workflow bouw je opnieuw met `node scripts/build-cursor-workflow.js`. De tests gebruiken lokale voorbeeldgegevens en roepen geen externe diensten aan. Een echte n8n-import en credentialkoppeling moeten nog in je eigen omgeving worden getest.
+Met Node.js 20 of hoger voer je `node --test tests/*.test.js` uit. De gecombineerde workflow bouw je opnieuw met `node scripts/build-cursor-workflow.js`. De tests gebruiken lokale voorbeeldgegevens en roepen geen externe diensten aan. Een n8n Cloud-import en uitvoering in stand off zijn geslaagd. Credentialkoppeling en de volledige modelroute moeten nog worden getest.
