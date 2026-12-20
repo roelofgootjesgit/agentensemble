@@ -9,3 +9,5 @@ Houd wijzigingen klein en samenhangend. Gebruik één taak met doel, scope en ac
 - Stop bij ontbrekende context, veranderde SHA, onduidelijke toestemming of onverwachte kosten.
 - De eigenaar beslist over merges en toestemming voor betaalde runs.
 - Plaats nooit credentials, privégesprekken of klantgegevens in deze repository.
+- Lees docs/werkwijze.md voor de herbruikbare bouw- en reviewroute.
+- Wijzig bij aanpassingen aan de gecombineerde workflow de generator, tests en gegenereerde JSON samen.
