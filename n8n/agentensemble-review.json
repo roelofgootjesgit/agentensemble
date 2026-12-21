@@ -23,7 +23,7 @@
       ],
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"repository\": \"\",\n  \"pr_number\": 0,\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"gpt_triage\": true,\n  \"claude_model\": \"\",\n  \"gpt_model\": \"\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000,\n  \"extra_context\": \"\"\n}",
+        "jsonOutput": "{\n  \"repository\": \"\",\n  \"pr_number\": 0,\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"gpt_triage\": false,\n  \"claude_model\": \"\",\n  \"gpt_model\": \"\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000,\n  \"extra_context\": \"\"\n}",
         "options": {}
       }
     },
