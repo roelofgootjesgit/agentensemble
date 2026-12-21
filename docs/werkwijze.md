@@ -31,7 +31,7 @@ Selecteer eenmaal de bestaande credentials in de betreffende HTTP-nodes.
 | --- | --- |
 | Lees basis, Lees AGENTS basis, Lees issue, Lees PR, Lees AGENTS, Lees bestanden, Herlees PR, Herlees eindhead | GitHub, met leesrechten voor de doelrepo |
 | Plaats commentaar | GitHub, met recht om PR-conversatiecommentaar te plaatsen |
-| Start Cursor, Lees Cursor agent, Lees Cursor run, Controleer laatste Cursor-agent | De bestaande Cursor Custom Auth-credential voor api.cursor.com |
+| Start Cursor, Lees Cursor agent, Lees Cursor run, Lees runlijst initieel, Lees runlijst eind, Controleer laatste Cursor-agent | De bestaande Cursor Custom Auth-credential voor api.cursor.com |
 | Claude review | Anthropic API-credential |
 
 Credentials horen uitsluitend in n8n. Controleer bij Custom Auth dat alleen de bedoelde Cursor-authenticatie wordt gebruikt. Plak geen sleutel in een workflow, issue of repository. Als een credential ontbreekt, configureer die via het n8n-credentials-scherm. De workflow bevat geen credentials of accountgegevens.
@@ -44,14 +44,20 @@ Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat
 | --- | --- |
 | off | Geen externe aanroepen. Geschikt voor een eerste controle van de import. |
 | start | Leest main, AGENTS.md en het open issue. Start één Cursor-agent op de vastgelegde basiscommit. Cursor krijgt opdracht een branch en PR te maken. Na FINISHED wordt de gevonden PR doorgegeven voor browserreview; alleen opt-in activeert de API-review. |
-| status | Leest de bestaande agent en diens laatste run. Start geen Cursor-run of Claude-review. |
-| review | Leest de bestaande agent en diens laatste run. Geeft de gevonden PR door voor browserreview; alleen bij expliciete `review_enabled=true` en geslaagde controles volgt een betaalde API-review. |
+| status | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Start geen Cursor-run of Claude-review. |
+| review | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Geeft de gevonden PR door voor browserreview; alleen bij expliciete `review_enabled=true` en geslaagde controles volgt een betaalde API-review. |
 
 Review_enabled bepaalt of Claude wordt aangeroepen. Publish_comment bepaalt of het adviserende verslag op GitHub wordt geplaatst. Beide staan standaard uit, ook bij start en review. Activeer review_enabled alleen voor één expliciet geautoriseerde betaalde API-review; publish_comment is een aparte keuze. Het model staat standaard op claude-sonnet-4-6 en kan worden aangepast aan een beschikbaar Anthropic API-model.
 
-Start handmatig in n8n. De workflow controleert maximaal 30 keer met ongeveer 20 seconden tussenruimte. Een actieve run kan daarna doorlopen. Gebruik status om te kijken zonder een nieuwe run te starten. Een ontbrekende PR, foutstatus of gewijzigde agent stopt de automatische overdracht. Gebruik na controle zo nodig review voor de bestaande run of de losse reviewworkflow voor een bekende PR.
+Start handmatig in n8n. De workflow controleert maximaal 30 keer met ongeveer 20 seconden tussenruimte. Een actieve run kan daarna doorlopen. Gebruik status met de oorspronkelijke run-ID om te kijken zonder een nieuwe run te starten. Neem die ID onmiddellijk over uit het eerste succesvolle startantwoord en bewaar hem in het taakissue; kies niet de laatste run uit de API. Een ontbrekende PR, foutstatus of gewijzigde agent stopt de automatische overdracht. Gebruik na controle zo nodig review voor de bestaande run of de losse reviewworkflow voor een bekende PR.
 
 De agent-ID wordt uit repository en issuenummer afgeleid. Een herhaalde start gebruikt dezelfde ID. Een conflict of onduidelijke netwerkfout vraagt eerst controle van de bestaande agent. De workflow herhaalt de startaanroep niet automatisch. Dit beperkt dubbele starts zolang de API de aangeleverde ID accepteert en bewaart.
+
+## Runreconciliatie (offline geteste workflowversie)
+
+De eerste start moet een expliciet bij de doelagent behorend run-ID teruggeven. Een onduidelijk antwoord is een incident; niet opnieuw starten. Bij status en review is de oorspronkelijk geautoriseerde `expected_run_id` verplicht. Na identificatie en na het stoppen van de poll-lus wordt GET /v1/agents/{id}/runs uitgevoerd met de bestaande Cursor-credential. Alleen één volledige lijst met exact de verwachte run en agent, een bekende status en geen vervolgcursor passeert. Een lege lijst, extra run, fout of onvolledige pagina blokkeert de handmatige én betaalde reviewoverdracht; bij afwijkende status in de eindcontrole eveneens. Paginering wordt in deze versie bewust niet afgehandeld: een vervolgcursor is STOP, nooit bewijs van volledigheid. De twee extra QD-003-runs zijn offline als regressiefixture opgenomen.
+
+Deze controle detecteert onverwachte runs op de controlemomenten; zij verhindert geen autonome provider-follow-ups tussen of na de controles, creëert geen duurzaam dispatchregister en stopt geen externe run. Er is nog geen live import of pilot uitgevoerd. Bewaar de run-ID buiten de workflow; controleer accountinventaris, autorisatie, budget en projectspecifieke gates vóór elke start. QD-003 N6 blijft afzonderlijk BLOCKED.
 
 ## Browser-first review (standaard)
 
