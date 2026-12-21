@@ -20,7 +20,7 @@
       "typeVersion": 3.4,
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"review_enabled\": true,\n  \"publish_comment\": true,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
+        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
         "options": {}
       },
       "position": [
@@ -384,7 +384,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const matches = [];\n  for (const b of r.branches || []) {\n    const match = typeof b.prUrl === 'string' && b.prUrl.match(/^https:\\/\\/github\\.com\\/([^/?#]+)\\/([^/?#]+)\\/pull\\/([1-9][0-9]*)$/i);\n    if (!match || (match[1] + '/' + match[2]).toLowerCase() !== String(c.repository).toLowerCase() ||\n        !Number.isSafeInteger(Number(match[3])) || typeof b.branch !== 'string' || !b.branch) continue;\n    matches.push({ number: Number(match[3]), branch: b.branch });\n  }\n  const unique = [...new Map(matches.map(x => [x.number, x])).values()];\n  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && r.status === 'FINISHED' && unique.length === 1;\n  return [{ json: { ...r, readyForReview: ready, pr_number: ready ? unique[0].number : null,\n    pr_branch: ready ? unique[0].branch : null,\n    message: r.active ? 'Run nog actief. Gebruik status met hetzelfde issue.' :\n      ready ? 'PR gevonden voor Claude-review.' : 'Controleer de run en PR. Er volgt geen automatische review.' } }];"
+        "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const matches = [];\n  for (const b of r.branches || []) {\n    const match = typeof b.prUrl === 'string' && b.prUrl.match(/^https:\\/\\/github\\.com\\/([^/?#]+)\\/([^/?#]+)\\/pull\\/([1-9][0-9]*)$/i);\n    if (!match || (match[1] + '/' + match[2]).toLowerCase() !== String(c.repository).toLowerCase() ||\n        !Number.isSafeInteger(Number(match[3])) || typeof b.branch !== 'string' || !b.branch) continue;\n    matches.push({ number: Number(match[3]), branch: b.branch });\n  }\n  const unique = [...new Map(matches.map(x => [x.number, x])).values()];\n  const found = r.status === 'FINISHED' && unique.length === 1;\n  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && found;\n  return [{ json: { ...r, readyForReview: ready, pr_number: found ? unique[0].number : null,\n    pr_branch: found ? unique[0].branch : null,\n    message: r.active ? 'Run nog actief. Gebruik status met hetzelfde issue.' :\n      ready ? 'PR gevonden voor expliciet ingeschakelde API-review.' :\n      found ? 'PR gevonden voor handmatige browserreview. Geen automatische review.' :\n      'Controleer de run en PR. Er volgt geen automatische review.' } }];"
       },
       "position": [
         3300,

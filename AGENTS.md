@@ -5,7 +5,7 @@ Houd wijzigingen klein en samenhangend. Gebruik één taak met doel, scope en ac
 - Lees de projectinstructies van het doelproject voordat je werk uitvoert.
 - Bouw en test binnen de afgesproken scope.
 - Geef de reviewer de volledige diff en de exacte commit-SHA.
-- Laat Claude de eindversie beoordelen. Gebruik GPT-triage bij onopgeloste bevindingen.
+- Laat Claude de eindversie via de browser beoordelen; gebruik de API-route uitsluitend na afzonderlijke toestemming en budgetcontrole. Gebruik GPT-triage in chat; betaalde triage is afzonderlijke opt-in.
 - Stop bij ontbrekende context, veranderde SHA, onduidelijke toestemming of onverwachte kosten.
 - De eigenaar beslist over merges en toestemming voor betaalde runs.
 - Plaats nooit credentials, privégesprekken of klantgegevens in deze repository.

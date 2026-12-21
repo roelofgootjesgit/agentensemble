@@ -51,8 +51,8 @@ const http = (name, method, url, position, auth = 'github') => {
 add('Start handmatig', 'manualTrigger', 1, {}, [0, 0]);
 add('Instellingen', 'set', 3.4, {
   mode: 'raw', jsonOutput: JSON.stringify({
-    mode: 'off', repository: '', issue_number: 0, review_enabled: true,
-    publish_comment: true, claude_model: 'claude-sonnet-4-6',
+    mode: 'off', repository: '', issue_number: 0, review_enabled: false,
+    publish_comment: false, claude_model: 'claude-sonnet-4-6',
     max_diff_chars: 80000, max_output_tokens: 2000,
   }, null, 2), options: {},
 }, [220, 0]);
@@ -147,11 +147,14 @@ code('Cursor resultaat', function () {
     matches.push({ number: Number(match[3]), branch: b.branch });
   }
   const unique = [...new Map(matches.map(x => [x.number, x])).values()];
-  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && r.status === 'FINISHED' && unique.length === 1;
-  return [{ json: { ...r, readyForReview: ready, pr_number: ready ? unique[0].number : null,
-    pr_branch: ready ? unique[0].branch : null,
+  const found = r.status === 'FINISHED' && unique.length === 1;
+  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && found;
+  return [{ json: { ...r, readyForReview: ready, pr_number: found ? unique[0].number : null,
+    pr_branch: found ? unique[0].branch : null,
     message: r.active ? 'Run nog actief. Gebruik status met hetzelfde issue.' :
-      ready ? 'PR gevonden voor Claude-review.' : 'Controleer de run en PR. Er volgt geen automatische review.' } }];
+      ready ? 'PR gevonden voor expliciet ingeschakelde API-review.' :
+      found ? 'PR gevonden voor handmatige browserreview. Geen automatische review.' :
+      'Controleer de run en PR. Er volgt geen automatische review.' } }];
 }, [3080, 140]);
 condition('Review klaar', '={{ $json.readyForReview }}', [3300, 140]);
 code('Einde zonder review', function () { return $input.all(); }, [3520, 400]);

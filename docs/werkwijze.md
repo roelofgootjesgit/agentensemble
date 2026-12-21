@@ -19,7 +19,7 @@ Een ChatGPT-projectgesprek wordt niet automatisch meegestuurd naar Cursor of Cla
 1. Maak een afzonderlijke GitHub-repository met een basisbranch main en een beknopt AGENTS.md. Leg hierin de projectgrenzen en testcommando's vast.
 2. Maak één issue met het doel, toegestane bestanden, uitgesloten acties, acceptatiecriteria en testgegevens. Gebruik een nieuw issue voor een nieuwe zelfstandige taak.
 3. Controleer of Cursor toegang heeft tot de gekozen repository en of de eigenaar het budget en de uitvoering toestaat.
-4. Gebruik de n8n-workflow hieronder. De oorspronkelijke reviewworkflow blijft beschikbaar voor losse PR's en eventuele GPT-triage.
+4. Gebruik de n8n-workflow hieronder voor Cursor. Browserreview is standaard; de oorspronkelijke API-reviewworkflow blijft beschikbaar als expliciet goedgekeurde fallback.
 
 ## n8n instellen
 
@@ -43,23 +43,35 @@ Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat
 | mode | Gedrag |
 | --- | --- |
 | off | Geen externe aanroepen. Geschikt voor een eerste controle van de import. |
-| start | Leest main, AGENTS.md en het open issue. Start één Cursor-agent op de vastgelegde basiscommit. Cursor krijgt opdracht een branch en PR te maken. Na FINISHED kan Claude de gekoppelde PR reviewen. |
+| start | Leest main, AGENTS.md en het open issue. Start één Cursor-agent op de vastgelegde basiscommit. Cursor krijgt opdracht een branch en PR te maken. Na FINISHED wordt de gevonden PR doorgegeven voor browserreview; alleen opt-in activeert de API-review. |
 | status | Leest de bestaande agent en diens laatste run. Start geen Cursor-run of Claude-review. |
 | review | Leest de bestaande agent en diens laatste run en reviewt de gevonden PR opnieuw wanneer alle controles slagen. Dit kan opnieuw modelkosten veroorzaken. |
 
-Review_enabled bepaalt of Claude wordt aangeroepen. Publish_comment bepaalt of het adviserende verslag op GitHub wordt geplaatst. Beide staan standaard aan voor start en review. Zet ze uit als dat niet de bedoeling is. Het model staat standaard op claude-sonnet-4-6 en kan worden aangepast aan een beschikbaar Anthropic API-model.
+Review_enabled bepaalt of Claude wordt aangeroepen. Publish_comment bepaalt of het adviserende verslag op GitHub wordt geplaatst. Beide staan standaard uit, ook bij start en review. Activeer review_enabled alleen voor één expliciet geautoriseerde betaalde API-review; publish_comment is een aparte keuze. Het model staat standaard op claude-sonnet-4-6 en kan worden aangepast aan een beschikbaar Anthropic API-model.
 
 Start handmatig in n8n. De workflow controleert maximaal 30 keer met ongeveer 20 seconden tussenruimte. Een actieve run kan daarna doorlopen. Gebruik status om te kijken zonder een nieuwe run te starten. Een ontbrekende PR, foutstatus of gewijzigde agent stopt de automatische overdracht. Gebruik na controle zo nodig review voor de bestaande run of de losse reviewworkflow voor een bekende PR.
 
 De agent-ID wordt uit repository en issuenummer afgeleid. Een herhaalde start gebruikt dezelfde ID. Een conflict of onduidelijke netwerkfout vraagt eerst controle van de bestaande agent. De workflow herhaalt de startaanroep niet automatisch. Dit beperkt dubbele starts zolang de API de aangeleverde ID accepteert en bewaart.
 
-## Review en afronding
+## Browser-first review (standaard)
+
+Owner-besluit 21 december 2026: gebruik GPT en Claude in chat/browser binnen het bestaande abonnement of inbegrepen gebruik; geen betaalde API-review als standaard. Eventueel extra verbruik moet uit blijven. Geen garantie dat abonnement of gebruik onbeperkt is.
+
+1. GPT stelt één taak op met doel, scope, acceptatiecriteria, beknopte context en exacte basis-SHA. Gebruik bestaande projectdocumenten; stuur geen volledige chatgeschiedenis of masterbundel standaard mee.
+2. Bij high-impact: onafhankelijke Claude-design-review vóór Cursor. GPT geeft de exacte PR-head, base, volledige relevante diff, instructies en taak via Claude-webchat. Voeg alleen aanvullende context toe als de reviewer die nodig heeft.
+3. Na owner-autorisatie en budget-/actieve-runcontrole: Cursor via n8n met review_enabled=false en publish_comment=false. Dezelfde bestaande agentworkflow blijft bruikbaar; geen herbouw.
+4. GPT verifieert de unieke PR en actuele head/base en legt de volledige relevante diff en testbewijs aan Claude-webchat voor. Claude geeft APPROVE / REQUEST_CHANGES / BLOCK met concrete bevindingen en de exacte SHA. Bewaar dit advies inclusief bron (Claude-webchat, model indien zichtbaar, datum en exacte SHA). GPT controleert opnieuw de head en basis vóór registratie; geen verzonnen of stilzwijgend aangepast reviewoordeel. Plak geen geheimen of klant-/privédata. Als Claude niet bereikbaar is, stop of vraag toestemming voor fallback.
+5. Owner bepaalt merge. Elke nieuwe head vereist herreview; een oude review is geen gate. Volg strengere projectregels, onder andere QuantMetrics pinned-base- en high-impact-gates. Geen auto-merge, repair of retry.
+
+API-fallback: uitsluitend met toestemming voor één specifieke review, geverifieerd budget en PR-head. Opt-in review_enabled=true, gpt_triage=false tenzij apart toegestaan; publicatie alleen indien bedoeld. Na afloop terug naar false/mode off. Geen automatische retry bij parserfout; hergebruik alleen werkelijk beschikbare, eenduidige output van dezelfde uitvoering, met SHA-verificatie. Houd gebruik bij; werk met kleine taken en stop bij kostenonzekerheid. Browserreview vervangt niet de onafhankelijke kwaliteitsgate.
+
+## Review en afronding (API-fallback)
 
 - De workflow controleert of de laatste Cursor-run overeenkomt, of precies één passende PR is gevonden en of de PR naar main wijst vanuit de verwachte branch in dezelfde repository.
 - Claude krijgt de projectinstructies op de PR-basis, de oorspronkelijke taakcontext en alle opgehaalde patches. De workflow stopt bij ontbrekende of onvolledige patches, meer dan 100 gewijzigde bestanden of overschrijding van de ingestelde bundellimiet.
 - De PR-head en basis worden vlak voor en na de review opnieuw vergeleken. Bij wijziging wordt het verslag niet gepubliceerd.
 - Claude geeft APPROVE, REQUEST_CHANGES of BLOCK met bevindingen. Dit is een adviserend verslag, geen formele GitHub-goedkeuring. De eigenaar beslist over merge.
-- Bij bevindingen past Cursor de bestaande PR aan. Dit gebeurt in deze versie handmatig. Controleer daarna de nieuwe head met mode review of de losse reviewworkflow. Er is geen automatische herstel- of mergelus.
+- Bij bevindingen past Cursor de bestaande PR aan. Dit gebeurt in deze versie handmatig. Controleer daarna de nieuwe head via browserreview, of uitsluitend met toestemming via de API-fallback. Er is geen automatische herstel- of mergelus.
 
 ## Kosten en veiligheid
 
