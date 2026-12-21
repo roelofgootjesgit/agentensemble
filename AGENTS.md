@@ -2,6 +2,7 @@
 
 Houd wijzigingen klein en samenhangend. Gebruik één taak met doel, scope en acceptatiecriteria.
 
+- Begin met [STATUS.md](STATUS.md) en alleen de daarin gelinkte actieve taak; hergebruik vastgelegde besluiten en lees extra context alleen indien nodig.
 - Lees de projectinstructies van het doelproject voordat je werk uitvoert.
 - Bouw en test binnen de afgesproken scope.
 - Geef de reviewer de volledige diff en de exacte commit-SHA.
