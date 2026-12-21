@@ -16,15 +16,15 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 ## Koppelingen (laatst bewezen, geen garantie van huidige toegang)
 | Koppeling | Laatste bewijs / status |
 |---|---|
-| GitHub | AgentEnsemble main op 625e8f80b97877ff781a34f6a6821a68ca8448cd gecontroleerd 21 dec. |
+| GitHub | AgentEnsemble PR #5 gemerged op ad354004115e94a124159cd0b4bfab7176863072 op 21 dec. |
 | n8n AgentEnsemble | [Bestaande workflow](https://gtsafbouw.app.n8n.cloud/workflow/xrBwehekO01VBypr), mode off, issue 183, review/publish false na laatste controle. Status-only GET mogelijk via bestaande credential. Geen nieuwe import zonder noodzaak. |
 | Cursor API | GET /agents en /runs en één POST bewezen 21 dec. Extra runs incident; geen nieuwe dispatch. |
-| Claude | Handmatige chatreview bewezen; GitHub-link retrieval kan falen. Lever minimale volledige relevante tekst/diff en exacte head aan; geen claim van review op niet-gelezen inhoud. API betaalde review niet opnieuw getest. |
+| Claude | Handmatige chatreview bewezen; anonieme git-diff werkt, GitHub-API/links kunnen falen. Lever exacte head/base en administratief bewijs, expliciet als doorgegeven bewijs; review via git of volledige relevante tekst/diff. Geen schrijfrechten alleen voor lezen. API betaalde review niet opnieuw getest. |
 | GPT API | Niet opnieuw geverifieerd; geen betaalde API-call nodig voor handmatige GPT-regie. |
 
 ## Actieve taak: AE-STABILITY-001
 - [Issue #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) — WIP 1.
-- Eerst bestaande [PR #5](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5) (draft, head bbbbed8882cbe9ba6c33d2fee0b2cf0610532790) beoordelen op opt-in defaults, 16 offline tests gemeld, geen deploy/merge. Main heeft oudere defaults. [PR #3](https://github.com/roelofgootjesgit/AgentEnsemble/pull/3) oudere parserfix, niet mergeable; niet blind opnieuw implementeren. 
+- [PR #5](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5) gemerged na onafhankelijke Claude-review op head bbbbed8882cbe9ba6c33d2fee0b2cf0610532790 en 16 lokale tests door GPT. [Reviewbewijs](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5#issuecomment-7927450947). Betaalde API-review en publicatie standaard uit in repo; live n8n niet bij deze merge gewijzigd. [PR #3](https://github.com/roelofgootjesgit/AgentEnsemble/pull/3) oudere parserfix, niet blind opnieuw implementeren.
 - Vervolgens read-only incidentanalyse en runtime contract; dan gerichte offline workflow-tests; alleen daarna één owner-goedgekeurde pilot. Zie #6 voor acceptatiecriteria.
 - Open: technische oorzaak extra runs, actuele kosten, vaste ondersteunde builder/reviewer runtime, duurzaam status-only en idempotency, pilotbewijs.
 
@@ -35,4 +35,4 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 - Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
 
 ## Eerstvolgende actie
-Laat STATUS.md incorporeren in main via docs-PR met owner-merge. Beoordeel daarna bestaande PR #5 op exact head, zonder paid run; hergebruik de reeds gemaakte fix. Na afhandeling PR #5 voeg één verwijzing naar STATUS.md toe aan AGENTS.md, zodat nieuwe gesprekken dezelfde route volgen.
+Review en owner-merge van de kleine follow-up met standalone GPT-triage opt-in, regressietests en deze contextoverdracht. Daarna read-only onderzoek van extra Cursor-runs en runtime contract volgens #6. Geen nieuwe dispatch.
