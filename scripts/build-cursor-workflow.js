@@ -51,7 +51,7 @@ const http = (name, method, url, position, auth = 'github') => {
 add('Start handmatig', 'manualTrigger', 1, {}, [0, 0]);
 add('Instellingen', 'set', 3.4, {
   mode: 'raw', jsonOutput: JSON.stringify({
-    mode: 'off', repository: '', issue_number: 0, expected_run_id: '', review_enabled: false,
+    mode: 'off', repository: '', issue_number: 0, expected_run_id: '', start_authorized: false, expected_base_sha: '', review_enabled: false,
     publish_comment: false, claude_model: 'claude-sonnet-4-6',
     max_diff_chars: 80000, max_output_tokens: 2000,
   }, null, 2), options: {},
@@ -67,6 +67,9 @@ code('Controleer opdracht', function () {
   if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||
       !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))
     throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');
+  if (c.mode === 'start' && (c.start_authorized !== true || typeof c.expected_base_sha !== 'string' ||
+      !/^[a-f0-9]{40}$/.test(c.expected_base_sha)))
+    throw new Error('Start vereist expliciete owner-autorisatie en exacte expected_base_sha.');
   if (c.mode === 'start' && c.expected_run_id)
     throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');
   if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())
@@ -99,6 +102,8 @@ code('Bereid opdracht', function () {
   const issue = $input.first().json;
   if (!/^[a-f0-9]{40}$/.test(base.sha || '') || rules.encoding !== 'base64' || !rules.content)
     throw new Error('Basiscommit of AGENTS.md ontbreekt.');
+  if (c.mode === 'start' && base.sha !== c.expected_base_sha)
+    throw new Error('Basiscommit gewijzigd. Geen start.');
   const instructions = Buffer.from(rules.content.replace(/\s/g, ''), 'base64').toString('utf8');
   if (!instructions.trim() || issue.number !== c.issue_number || issue.state !== 'open' || issue.pull_request ||
       typeof issue.body !== 'string' || !issue.body.trim() || issue.body.length > 20000)
@@ -113,6 +118,69 @@ code('Bereid opdracht', function () {
   return [{ json: { agentId: c.agentId, repository: c.repository, baseSha: base.sha,
     issueContext: issue.title + '\n' + issue.body, prompt } }];
 }, [1760, -180]);
+// The public ledger stores only public repository/task identifiers, never prompt or credentials.
+const ledgerRoot = 'https://api.github.com/repos/roelofgootjesgit/AgentEnsemble/contents/';
+const ledgerBranch = 'dispatch-ledger';
+http('Lees doelrepo', 'GET', "={{ 'https://api.github.com/repos/' + $('Controleer opdracht').first().json.repository }}", [2200,-180]);
+code('Bereid startclaim', function () {
+  const repo = $input.first().json;
+  const c = $('Controleer opdracht').first().json;
+  const task = $('Bereid opdracht').first().json;
+  const issue = $('Lees issue').first().json;
+  if (c.mode !== 'start' || c.start_authorized !== true || task.baseSha !== c.expected_base_sha ||
+      repo.private !== false || repo.visibility !== 'public' ||
+      String(repo.full_name || '').toLowerCase() !== c.repository ||
+      task.repository !== c.repository || task.agentId !== c.agentId ||
+      !Number.isSafeInteger(repo.id) || repo.id < 1 ||
+      !Number.isSafeInteger(issue.id) || issue.id < 1 || issue.number !== c.issue_number)
+    throw new Error('Startclaim niet toegestaan: identiteit, publieke repo of autorisatie ontbreekt.');
+  const crypto = require('crypto');
+  const key = crypto.createHash('sha256').update('ae-dispatch-v1:' + repo.id + ':' + issue.id).digest('hex');
+  const record = { version:1, state:'STARTING', key, repository:c.repository,
+    repositoryId:repo.id, issueId:issue.id, issueNumber:issue.number,
+    baseSha:task.baseSha, agentId:task.agentId, claimId:crypto.randomUUID(),
+    createdAt:new Date().toISOString() };
+  const raw = Buffer.from(JSON.stringify(record) + '\n', 'utf8');
+  const blobSha = crypto.createHash('sha1').update('blob ' + raw.length + '\0').update(raw).digest('hex');
+  return [{json:{record, path:'claims/' + key + '.json', blobSha, content:raw.toString('base64')}}];
+}, [2420,-180]);
+function ledgerCreate(name, pathExpression, source, position) {
+  const n = http(name,'PUT', pathExpression, position);
+  n.parameters.options.response = {response:{fullResponse:true,responseFormat:'json'}};
+  Object.assign(n.parameters,{sendBody:true,contentType:'json',specifyBody:'json',
+    jsonBody: "={{ JSON.stringify({branch: '" + ledgerBranch + "', message: 'AE dispatch ledger: create only', content: $('" + source + "').first().json.content}) }}"});
+  return n;
+}
+ledgerCreate('Schrijf startclaim', "={{ '" + ledgerRoot + "' + $('Bereid startclaim').first().json.path }}", 'Bereid startclaim', [2640,-180]);
+code('Bevestig claimcreatie', function () {
+  const r = $input.first().json;
+  const claim = $('Bereid startclaim').first().json;
+  if ($input.all().length !== 1 || r.statusCode !== 201 || r.body?.content?.path !== claim.path ||
+      r.body?.content?.sha !== claim.blobSha || !/^[a-f0-9]{40}$/.test(r.body?.commit?.sha || ''))
+    throw new Error('INCIDENT: startclaim niet aantoonbaar nieuw aangemaakt. Geen start of retry.');
+  return [{json:{...claim,commitSha:r.body.commit.sha}}];
+}, [2860,-180]);
+http('Lees startclaim terug', 'GET', "={{ '" + ledgerRoot + "' + $('Bereid startclaim').first().json.path + '?ref=" + ledgerBranch + "' }}", [3080,-180]);
+code('Controleer startclaim', function () {
+  const r = $input.first().json;
+  const claim = $('Bevestig claimcreatie').first().json;
+  const task = $('Bereid opdracht').first().json;
+  if ($input.all().length !== 1 || r.type !== 'file' || r.path !== claim.path ||
+      r.sha !== claim.blobSha || r.encoding !== 'base64' ||
+      typeof r.content !== 'string' || r.content.replace(/\s/g,'') !== claim.content ||
+      claim.record.baseSha !== task.baseSha || claim.record.agentId !== task.agentId)
+    throw new Error('INCIDENT: startclaim ontbreekt of wijkt af. Geen start of retry.');
+  return [{json:{...task,claimId:claim.record.claimId,claimCommit:claim.commitSha}}];
+}, [3300,-180]);
+http('Herlees basis voor start', 'GET', "={{ 'https://api.github.com/repos/' + $('Controleer opdracht').first().json.repository + '/commits/main' }}", [3520,-180]);
+code('Controleer basis voor start', function () {
+  const base = $input.first().json;
+  const task = $('Controleer startclaim').first().json;
+  const c = $('Controleer opdracht').first().json;
+  if (base.sha !== task.baseSha || task.baseSha !== c.expected_base_sha || !task.claimId)
+    throw new Error('INCIDENT: basis gewijzigd na claim; claim blijft, geen start of retry.');
+  return [{json:task}];
+}, [3740,-180]);
 const start = http('Start Cursor', 'POST', 'https://api.cursor.com/v1/agents', [1980, -180], 'cursor');
 Object.assign(start.parameters, { sendBody: true, contentType: 'json', specifyBody: 'json',
   jsonBody: "={{ JSON.stringify({agentId: $json.agentId, prompt: {text: $json.prompt}, repos: [{url: 'https://github.com/' + $json.repository, startingRef: $json.baseSha}], workOnCurrentBranch: false, autoCreatePR: true}) }}" });
@@ -129,6 +197,31 @@ code('Cursor run kiezen', function () {
     throw new Error('Geen passende Cursor-run. Controleer de bestaande run voor je opnieuw start.');
   return [{ json: { agentId: c.agentId, runId } }];
 }, [2200, 0]);
+// Persist the explicit POST receipt in a separate create-only file. The original claim remains forever.
+condition('Nieuwe start ontvangen', "={{ $('Controleer opdracht').first().json.mode === 'start' }}", [4200,0]);
+code('Bereid startbewijs', function () {
+  const current = $input.first().json;
+  const claim = $('Bevestig claimcreatie').first().json;
+  const c = $('Controleer opdracht').first().json;
+  if (c.mode !== 'start' || current.agentId !== claim.record.agentId ||
+      typeof current.runId !== 'string' ||
+      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(current.runId))
+    throw new Error('INCIDENT: startbewijs niet eenduidig. Geen retry.');
+  const record = {...claim.record,state:'ACCEPTED',claimCommit:claim.commitSha,runId:current.runId,
+    acceptedAt:new Date().toISOString()};
+  const raw = Buffer.from(JSON.stringify(record) + '\n','utf8');
+  const blobSha = require('crypto').createHash('sha1').update('blob ' + raw.length + '\0').update(raw).digest('hex');
+  return [{json:{record,path:'receipts/' + claim.record.key + '.json',blobSha,content:raw.toString('base64')}}];
+}, [4420,-180]);
+ledgerCreate('Schrijf startbewijs', "={{ '" + ledgerRoot + "' + $('Bereid startbewijs').first().json.path }}", 'Bereid startbewijs', [4640,-180]);
+code('Bevestig startbewijs', function () {
+  const r = $input.first().json;
+  const receipt = $('Bereid startbewijs').first().json;
+  if ($input.all().length !== 1 || r.statusCode !== 201 || r.body?.content?.path !== receipt.path ||
+      r.body?.content?.sha !== receipt.blobSha || !/^[a-f0-9]{40}$/.test(r.body?.commit?.sha || ''))
+    throw new Error('INCIDENT: startbewijs niet opgeslagen. Originele claim blijft; run-ID ' + receipt.record.runId + '. Geen retry.');
+  return [{json:{agentId:receipt.record.agentId,runId:receipt.record.runId,receiptCommit:r.body.commit.sha}}];
+}, [4860,-180]);
 // API errors fail at the HTTP node. Never treat an error or partial list as zero runs.
 const runListUrl = "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId + '/runs' }}";
 function reconcileRunList() {
@@ -254,11 +347,18 @@ nodes.find(n => n.name === 'Claude oordeel').parameters.jsCode = body(function (
 });
 link('Start handmatig', 'Instellingen'); link('Instellingen', 'Controleer opdracht');
 link('Controleer opdracht', 'Actie aan'); link('Actie aan', 'Uitgeschakeld', 1);
-link('Nieuwe taak', 'Start Cursor'); link('Nieuwe taak', 'Lees Cursor agent', 1);
+link('Nieuwe taak', 'Lees doelrepo'); link('Nieuwe taak', 'Lees Cursor agent', 1);
 link('Actie aan', 'Lees basis'); 
 for (const [a, b] of [['Lees basis', 'Lees AGENTS basis'], ['Lees AGENTS basis', 'Lees issue'],
-  ['Lees issue', 'Bereid opdracht'], ['Bereid opdracht', 'Nieuwe taak'], ['Start Cursor', 'Cursor run kiezen'],
-  ['Lees Cursor agent', 'Cursor run kiezen'], ['Cursor run kiezen', 'Lees runlijst initieel'],
+  ['Lees issue', 'Bereid opdracht'], ['Bereid opdracht', 'Nieuwe taak'],
+  ['Lees doelrepo','Bereid startclaim'], ['Bereid startclaim','Schrijf startclaim'],
+  ['Schrijf startclaim','Bevestig claimcreatie'], ['Bevestig claimcreatie','Lees startclaim terug'],
+  ['Lees startclaim terug','Controleer startclaim'], ['Controleer startclaim','Herlees basis voor start'],
+  ['Herlees basis voor start','Controleer basis voor start'], ['Controleer basis voor start','Start Cursor'],
+  ['Start Cursor', 'Cursor run kiezen'],
+  ['Lees Cursor agent', 'Cursor run kiezen'], ['Cursor run kiezen', 'Nieuwe start ontvangen'],
+  ['Nieuwe start ontvangen','Bereid startbewijs'], ['Bereid startbewijs','Schrijf startbewijs'],
+  ['Schrijf startbewijs','Bevestig startbewijs'], ['Bevestig startbewijs','Lees runlijst initieel'],
   ['Lees runlijst initieel', 'Reconcile initieel'], ['Reconcile initieel', 'Lees Cursor run'],
   ['Lees Cursor run', 'Cursor status'], ['Cursor status', 'Nog wachten'], ['Nog wachten', 'Wacht 20 seconden'],
   ['Wacht 20 seconden', 'Lees Cursor run'], ['Cursor resultaat', 'Lees runlijst eind'],
@@ -266,6 +366,7 @@ for (const [a, b] of [['Lees basis', 'Lees AGENTS basis'], ['Lees AGENTS basis',
   ['Gecontroleerd resultaat', 'Review klaar'],
   ['Review klaar', 'Controleer laatste Cursor-agent'], ['Controleer laatste Cursor-agent', 'Controleer Cursor-koppeling'],
   ['Controleer Cursor-koppeling', 'Koppel PR-review'], ['Koppel PR-review', 'Controleer instellingen']]) link(a, b);
+link('Nieuwe start ontvangen','Lees runlijst initieel',1);
 link('Nog wachten', 'Cursor resultaat', 1); link('Review klaar', 'Einde zonder review', 1);
 for (const [a, b] of [['Controleer instellingen', 'Lees PR'], ['Lees PR', 'Controleer PR'],
   ['Controleer PR', 'Lees AGENTS'], ['Lees AGENTS', 'Lees bestanden'], ['Lees bestanden', 'Maak bundel'],
@@ -291,8 +392,12 @@ const positions = {
   'Controleer Cursor-koppeling': [5060, 140], 'Koppel PR-review': [5280, 140],
 };
 for (const n of nodes) {
-  if (positions[n.name]) n.position = positions[n.name];
-  else if (reviewNames.includes(n.name)) n.position[0] += 1100;
+  if (positions[n.name]) { n.position = positions[n.name]; n.position[0] += 2860; }
+  else if (reviewNames.includes(n.name)) n.position[0] += 3960;
+  else if (n.name === 'Start Cursor') n.position = [3960,-180];
+  else if (n.name === 'Cursor run kiezen') n.position = [4400,0];
+  else if (['Lees doelrepo','Bereid startclaim','Schrijf startclaim','Bevestig claimcreatie','Lees startclaim terug','Controleer startclaim','Herlees basis voor start','Controleer basis voor start'].includes(n.name)) n.position[0] -= 220;
+  else if (['Nieuwe start ontvangen','Bereid startbewijs','Schrijf startbewijs','Bevestig startbewijs'].includes(n.name)) n.position[0] += 220;
 }
 
 const workflow = { name: 'Agentensemble – Cursor bouwt en Claude reviewt', active: false, nodes, connections,
