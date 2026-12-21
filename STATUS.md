@@ -7,6 +7,14 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 2. Meld in maximaal vijf regels: status, laatste bewezen actie, blokkade, volgende actie, eventueel één open besluit. Verifieer actuele externe toestand vóór een mutatie of betaalde actie; herhaal geen oude review of ongewijzigd besluit.
 3. Werk één taak af. Leg na elke toestandsovergang bewijs, exacte SHA/PR/run-ID, tijdstip, kostenstatus en volgende actie vast. Update STATUS; log details in het issue, niet in chatgeschiedenis. Geen automatische start vanuit dit bestand.
 
+## Vaste toegang bij ieder nieuw gesprek
+- GitHub: https://github.com/roelofgootjesgit/AgentEnsemble — lees STATUS.md op main en de actieve taak; controleer de nieuwste PR voordat je verder bouwt.
+- n8n Cloud: https://gtsafbouw.app.n8n.cloud
+- Bestaande AgentEnsemble-workflow: https://gtsafbouw.app.n8n.cloud/workflow/xrBwehekO01VBypr (ID `xrBwehekO01VBypr`).
+- Open deze bestaande workflow via de beschikbare browser/toegang; hergebruik de daarin ingestelde GitHub-, Cursor- en Anthropic-credentials. Geen nieuwe workflow, sleutels of koppelingen aanmaken alleen omdat een nieuw gesprek begint.
+- Controleer eerst read-only de actuele workflowstand, actieve runs en toegang. Ontbreekt browser- of API-bediening in de huidige sessie, meld precies welke toegang ontbreekt; claim niet dat de bestaande koppelingen weg zijn. Geen geheimen ophalen of publiceren.
+- Betaalde starts blijven onder de bestaande autorisatie-, budget- en incidentgates vallen. Een link is geen startautorisatie.
+
 ## Besluiten
 - QuantMetrics gepauzeerd tot AE-STABILITY-001 geaccepteerd is. QD-003 behouden, niet opnieuw bouwen of mergen.
 - GPT regie/triage; Cursor bouwt; Claude onafhankelijke, exact-head review; owner beslist over betaalde starts en merges.
@@ -36,4 +44,4 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 - Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
 
 ## Eerstvolgende actie
-Onafhankelijke review en owner-merge van de offline runreconciliatie. Daarna duurzaam dispatchregister/preflight en runtime contract volgens #6; Cursor-accountinstellingen en kostenbewijs nog uit te zoeken. Geen nieuwe dispatch of QD-003-merge.
+PR #9 is gemerged op 09a070b3b3b2bbf5e590f703f5c27764095cb264 (21 december 2026; GitHub PR-metadata geverifieerd). Volgende bouwstap: duurzaam dispatchregister/preflight en runtime contract volgens #6; Cursor-accountinstellingen en kostenbewijs nog uit te zoeken. Geen nieuwe dispatch of QD-003-merge.
