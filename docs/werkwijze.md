@@ -45,7 +45,7 @@ Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat
 | off | Geen externe aanroepen. Geschikt voor een eerste controle van de import. |
 | start | Leest main, AGENTS.md en het open issue. Start één Cursor-agent op de vastgelegde basiscommit. Cursor krijgt opdracht een branch en PR te maken. Na FINISHED wordt de gevonden PR doorgegeven voor browserreview; alleen opt-in activeert de API-review. |
 | status | Leest de bestaande agent en diens laatste run. Start geen Cursor-run of Claude-review. |
-| review | Leest de bestaande agent en diens laatste run en reviewt de gevonden PR opnieuw wanneer alle controles slagen. Dit kan opnieuw modelkosten veroorzaken. |
+| review | Leest de bestaande agent en diens laatste run. Geeft de gevonden PR door voor browserreview; alleen bij expliciete `review_enabled=true` en geslaagde controles volgt een betaalde API-review. |
 
 Review_enabled bepaalt of Claude wordt aangeroepen. Publish_comment bepaalt of het adviserende verslag op GitHub wordt geplaatst. Beide staan standaard uit, ook bij start en review. Activeer review_enabled alleen voor één expliciet geautoriseerde betaalde API-review; publish_comment is een aparte keuze. Het model staat standaard op claude-sonnet-4-6 en kan worden aangepast aan een beschikbaar Anthropic API-model.
 
