@@ -1,6 +1,6 @@
 # Agentensemble
 
-Een gedeelde werkwijze voor softwareprojecten. Eén afgebakende opdracht, één review van de uiteindelijke commit en een menselijke mergebeslissing.
+Een gedeelde werkwijze voor softwareprojecten. Eén afgebakende opdracht, één onafhankelijke browserreview van de uiteindelijke commit en een menselijke mergebeslissing. Betaalde API-review is een expliciet geautoriseerde fallback, niet de standaard.
 
 ## Verdeling
 
@@ -13,9 +13,9 @@ Lees [de volledige werkwijze](docs/werkwijze.md) voor de inrichting, kosten, con
 
 ## Cursor en Claude samen
 
-Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaardstand is off. Selecteer de bestaande credentials in n8n en vul de doelrepo en het issuenummer in bij Instellingen. De eigenaar beslist wanneer mode op start gaat. Zie de volledige werkwijze voor statuscontrole en herreview.
+Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaardstand is off. Selecteer de bestaande credentials in n8n en vul de doelrepo en het issuenummer in bij Instellingen. De eigenaar beslist wanneer mode op start gaat. Laat review_enabled en publish_comment standaard false; de PR wordt doorgegeven voor handmatige browserreview. Zie de volledige werkwijze voor statuscontrole en herreview.
 
-## Review uitvoeren
+## API-review uitvoeren (optionele fallback)
 
 1. Importeer `n8n/agentensemble-review.json` in n8n. De workflow begint uitgeschakeld voor modelaanroepen.
 2. Selecteer in de GitHub HTTP-nodes je GitHub-credential. Gebruik leesrechten voor reviews. Voor commentaar zijn ook schrijfrechten op issues nodig.
@@ -29,7 +29,7 @@ De review is adviserend. Er worden geen branches gemerged, regels gewijzigd of C
 
 ## Werkwijze
 
-Gebruik `templates/task.md` voor één samenhangende opdracht. Leg de taak vast in een GitHub-issue en de projectinstructies in AGENTS.md. De gecombineerde workflow kan de bouw en Claude-review uitvoeren. Voor losse PR's en optionele GPT-triage blijft de bestaande reviewworkflow beschikbaar. De eigenaar beslist over de merge en over het starten van betaalde runs.
+Gebruik `templates/task.md` voor één samenhangende opdracht. Leg de taak vast in een GitHub-issue en de projectinstructies in AGENTS.md. De gecombineerde workflow kan de bouw uitvoeren; Claude-review verloopt standaard via de browser. Zie de [browser-first procedure](docs/werkwijze.md#browser-first-review-standaard). Voor losse PR's en optionele GPT-triage blijft de bestaande reviewworkflow beschikbaar. De eigenaar beslist over de merge en over het starten van betaalde runs.
 
 ## Controle
 

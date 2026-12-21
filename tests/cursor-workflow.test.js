@@ -119,3 +119,21 @@ test('Claude parser accepts a trailing JSON fence after prose and rejects invali
   assert.throws(() => run('Claude oordeel', { ...response, content: [{ type: 'text', text: 'Toelichting.\n' + fence + 'json\n{' }] }));
   assert.throws(() => run('Claude oordeel', { ...response, content: [{ type: 'text', text: JSON.stringify({ verdict: 'APPROVE', findings: [1] }) }] }));
 });
+
+test('default is off, paid review and comment publication are opt-in', () => {
+  const settings = JSON.parse(nodes.get('Instellingen').parameters.jsonOutput);
+  assert.equal(settings.mode, 'off');
+  assert.equal(settings.review_enabled, false);
+  assert.equal(settings.publish_comment, false);
+  const branch = { branch: 'cursor/demo', prUrl: 'https://github.com/roelofgootjesgit/goldbump/pull/12' };
+  const result = run('Cursor resultaat', { status: 'FINISHED', branches: [branch] },
+    { 'Controleer opdracht': { ...config, review_enabled: false } });
+  assert.equal(result.readyForReview, false);
+  assert.equal(result.pr_number, 12);
+  assert.equal(result.pr_branch, 'cursor/demo');
+  assert.match(result.message, /browserreview/);
+  assert.equal(workflow.connections['Review klaar'].main[1][0].node, 'Einde zonder review');
+  const missing = run('Cursor resultaat', { status: 'FINISHED', branches: [branch] },
+    { 'Controleer opdracht': { ...config, review_enabled: undefined } });
+  assert.equal(missing.readyForReview, false);
+});
