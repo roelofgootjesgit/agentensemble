@@ -149,3 +149,76 @@ test('review mode without explicit paid opt-in only hands off PR metadata', () =
   }
   assert.equal(workflow.connections['Review klaar'].main[1][0].node, 'Einde zonder review');
 });
+
+const incidentAgent = 'bc-9fea3911-0342-55b7-86f1-cfe577c5ab1b';
+const approvedRun = 'run-d3bf2ff3-868d-4493-926e-6dea06bb8617';
+const incidentRunIds = [
+  'run-117489fb-7b23-4f77-8160-67cd9ce07a09',
+  'run-5f68c49d-c884-4b99-8be9-9d73bab53244',
+];
+const pinned = {agentId: incidentAgent, runId: approvedRun};
+const inventoryContext = {'Cursor run kiezen': pinned};
+const runItem = (id = approvedRun, status = 'FINISHED', agentId = incidentAgent) => ({id, status, agentId});
+
+test('status and review require the originally authorized run, not the latest', () => {
+  for (const mode of ['status', 'review']) {
+    assert.throws(() => run('Controleer opdracht', {...config, mode}), /expected_run_id/);
+    const c = run('Controleer opdracht', {...config, mode, expected_run_id:approvedRun});
+    assert.equal(run('Cursor run kiezen', {id:c.agentId, latestRunId:incidentRunIds[0]},
+      {'Controleer opdracht':c}).runId, approvedRun);
+  }
+  assert.throws(() => run('Controleer opdracht', {...config, expected_run_id:approvedRun}), /start niet opnieuw/);
+});
+test('start response requires explicit run and agent identity; no latest fallback', () => {
+  const c = {...config, agentId:incidentAgent};
+  const ctx = {'Controleer opdracht':c};
+  const agent = {id:incidentAgent, latestRunId:approvedRun};
+  assert.deepEqual(run('Cursor run kiezen', {agent, run:runItem()}, ctx), pinned);
+  assert.throws(() => run('Cursor run kiezen', {agent}, ctx), /INCIDENT/);
+  assert.throws(() => run('Cursor run kiezen', {agent, run:runItem(approvedRun,'RUNNING','wrong')},ctx), /INCIDENT/);
+  assert.throws(() => run('Cursor run kiezen', {agent:{...agent,latestRunId:incidentRunIds[0]},run:runItem()},ctx), /INCIDENT/);
+});
+test('initial and final reconciliation reject QD-003 historical 3-run incident', () => {
+  for (const name of ['Reconcile initieel','Reconcile eind']) {
+    const ok = run(name, {items:[runItem()]}, inventoryContext);
+    assert.deepEqual(ok.observedRunIds,[approvedRun]);
+    assert.equal(ok.reconciled,true);
+    const extras = {items:[runItem(), ...incidentRunIds.map(id=>runItem(id))]};
+    assert.throws(() => run(name,extras,inventoryContext), err => /INCIDENT/.test(err.message) &&
+      incidentRunIds.every(id=>err.message.includes(id)));
+  }
+});
+test('run inventory fails closed for empty, duplicate, wrong identity, partial page or error', () => {
+  for (const data of [
+    {items:[]}, {items:[runItem(),runItem()]}, {items:[runItem(incidentRunIds[0])]},
+    {items:[runItem(approvedRun,'FINISHED','wrong')]}, {items:[runItem(approvedRun,'UNKNOWN')]},
+    {items:[runItem()],nextCursor:'more'}, {error:'agent_not_found'}, {error:'timeout'},
+    {items:null}, [{items:[runItem()]},{items:[runItem()]}],
+  ]) assert.throws(() => run('Reconcile eind',data,inventoryContext), /INCIDENT/);
+});
+test('terminal handoff requires current reconciled result and matching terminal status', () => {
+  const result = {...pinned,status:'FINISHED',readyForReview:true,pr_number:186};
+  const c = {'Cursor resultaat':result};
+  const inv = run('Reconcile eind',{items:[runItem()]},inventoryContext);
+  assert.equal(run('Gecontroleerd resultaat',inv,c).reconciled,true);
+  for (const bad of [{...inv,reconciled:false},{...inv,status:'RUNNING'},{...inv,runId:incidentRunIds[0]},{...inv,agentId:'wrong'}])
+    assert.throws(() => run('Gecontroleerd resultaat',bad,c), /INCIDENT/);
+});
+test('both inventory GETs are mandatory before paid or browser handoff; no retries', () => {
+  const next = name => workflow.connections[name].main[0].map(x=>x.node);
+  assert.deepEqual(next('Cursor run kiezen'),['Lees runlijst initieel']);
+  assert.deepEqual(next('Lees runlijst initieel'),['Reconcile initieel']);
+  assert.deepEqual(next('Reconcile initieel'),['Lees Cursor run']);
+  assert.deepEqual(next('Cursor resultaat'),['Lees runlijst eind']);
+  assert.deepEqual(next('Lees runlijst eind'),['Reconcile eind']);
+  assert.deepEqual(next('Reconcile eind'),['Gecontroleerd resultaat']);
+  assert.deepEqual(next('Gecontroleerd resultaat'),['Review klaar']);
+  assert.match(nodes.get('Review klaar').parameters.conditions.conditions[0].leftValue,/reconciled === true/);
+  for (const name of ['Lees runlijst initieel','Lees runlijst eind']) {
+    const n = nodes.get(name);
+    assert.equal(n.parameters.method,'GET');
+    assert.match(n.parameters.url,/\/runs'/);
+    assert.equal(n.retryOnFail,undefined);
+    assert.equal(n.onError,undefined);
+  }
+});

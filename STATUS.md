@@ -16,7 +16,7 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 ## Koppelingen (laatst bewezen, geen garantie van huidige toegang)
 | Koppeling | Laatste bewijs / status |
 |---|---|
-| GitHub | AgentEnsemble PR #5 gemerged op ad354004115e94a124159cd0b4bfab7176863072 op 21 dec. |
+| GitHub | AgentEnsemble PR #8 gemerged op 53a1409db10eb42c397f81b2ff8950959ed8bcbb op 21 dec. |
 | n8n AgentEnsemble | [Bestaande workflow](https://gtsafbouw.app.n8n.cloud/workflow/xrBwehekO01VBypr), mode off, issue 183, review/publish false na laatste controle. Status-only GET mogelijk via bestaande credential. Geen nieuwe import zonder noodzaak. |
 | Cursor API | GET /agents en /runs en één POST bewezen 21 dec. Extra runs incident; geen nieuwe dispatch. |
 | Claude | Handmatige chatreview bewezen; anonieme git-diff werkt, GitHub-API/links kunnen falen. Lever exacte head/base en administratief bewijs, expliciet als doorgegeven bewijs; review via git of volledige relevante tekst/diff. Geen schrijfrechten alleen voor lezen. API betaalde review niet opnieuw getest. |
@@ -25,7 +25,8 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 ## Actieve taak: AE-STABILITY-001
 - [Issue #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) — WIP 1.
 - [PR #5](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5) gemerged na onafhankelijke Claude-review op head bbbbed8882cbe9ba6c33d2fee0b2cf0610532790 en 16 lokale tests door GPT. [Reviewbewijs](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5#issuecomment-7927450947). Betaalde API-review en publicatie standaard uit in repo; live n8n niet bij deze merge gewijzigd. [PR #3](https://github.com/roelofgootjesgit/AgentEnsemble/pull/3) oudere parserfix, niet blind opnieuw implementeren.
-- Vervolgens read-only incidentanalyse en runtime contract; dan gerichte offline workflow-tests; alleen daarna één owner-goedgekeurde pilot. Zie #6 voor acceptatiecriteria.
+- PR #8 gemerged (18 lokale tests); [incidentonderzoek](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7927707726): automatische Cursor PR-subscriptions gedocumenteerd, precieze oorzaak niet bewezen. n8n-historie leeg; Cursor-accountinstellingen nog door owner te controleren.
+- Nieuwe offline runreconciliatie: initiale en finale GET-runlijst, originele run-ID verplicht bij status/review, onbekende of extra runs blokkeren handoff; paginering fail-closed. 24 lokale tests op Node 24.24.0, geen live import. Dit is detectie, nog geen preventie of duurzaam dispatchregister.
 - Open: technische oorzaak extra runs, actuele kosten, vaste ondersteunde builder/reviewer runtime, duurzaam status-only en idempotency, pilotbewijs.
 
 ## Geparkeerde QuantMetrics
@@ -35,4 +36,4 @@ Bijgewerkt 2026-12-21 (CET). Dit bestand is het korte operationele overdrachtspu
 - Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
 
 ## Eerstvolgende actie
-Review en owner-merge van de kleine follow-up met standalone GPT-triage opt-in, regressietests en deze contextoverdracht. Daarna read-only onderzoek van extra Cursor-runs en runtime contract volgens #6. Geen nieuwe dispatch.
+Onafhankelijke review en owner-merge van de offline runreconciliatie. Daarna duurzaam dispatchregister/preflight en runtime contract volgens #6; Cursor-accountinstellingen en kostenbewijs nog uit te zoeken. Geen nieuwe dispatch of QD-003-merge.

@@ -51,7 +51,7 @@ const http = (name, method, url, position, auth = 'github') => {
 add('Start handmatig', 'manualTrigger', 1, {}, [0, 0]);
 add('Instellingen', 'set', 3.4, {
   mode: 'raw', jsonOutput: JSON.stringify({
-    mode: 'off', repository: '', issue_number: 0, review_enabled: false,
+    mode: 'off', repository: '', issue_number: 0, expected_run_id: '', review_enabled: false,
     publish_comment: false, claude_model: 'claude-sonnet-4-6',
     max_diff_chars: 80000, max_output_tokens: 2000,
   }, null, 2), options: {},
@@ -64,6 +64,11 @@ code('Controleer opdracht', function () {
   if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')
     throw new Error('Vul owner/repository in.');
   if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');
+  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||
+      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))
+    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');
+  if (c.mode === 'start' && c.expected_run_id)
+    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');
   if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())
     throw new Error('Kies een Claude-model.');
   if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||
@@ -117,11 +122,33 @@ code('Cursor run kiezen', function () {
   const c = $('Controleer opdracht').first().json;
   const agent = r.agent || r;
   const run = r.run || {};
-  const runId = run.id || agent.latestRunId;
+  const runId = c.mode === 'start' ? run.id : c.expected_run_id;
+  if (c.mode === 'start' && (run.agentId !== c.agentId || (agent.latestRunId && agent.latestRunId !== runId)))
+    throw new Error('INCIDENT: startantwoord mist eenduidige agent/run-identiteit. Niet opnieuw starten.');
   if (agent.id !== c.agentId || !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(runId || ''))
     throw new Error('Geen passende Cursor-run. Controleer de bestaande run voor je opnieuw start.');
   return [{ json: { agentId: c.agentId, runId } }];
 }, [2200, 0]);
+// API errors fail at the HTTP node. Never treat an error or partial list as zero runs.
+const runListUrl = "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId + '/runs' }}";
+function reconcileRunList() {
+  const page = $input.first().json;
+  const expected = $('Cursor run kiezen').first().json;
+  if ($input.all().length !== 1 || !page || !Array.isArray(page.items) ||
+      (page.nextCursor !== undefined && page.nextCursor !== null))
+    throw new Error('INCIDENT: runlijst ongeldig of onvolledig. Geen review, retry of nieuwe start.');
+  const observed = page.items.map(r => r?.id);
+  if (page.items.length !== 1 || observed[0] !== expected.runId ||
+      page.items[0]?.agentId !== expected.agentId)
+    throw new Error('INCIDENT: verwachte run ' + expected.runId + '; aangetroffen ' +
+      JSON.stringify(observed) + '. Geen review, retry of nieuwe start.');
+  const status = page.items[0].status;
+  if (!['CREATING', 'RUNNING', 'WAITING_FOR_BACKGROUND_WORK', 'FINISHED', 'ERROR', 'CANCELLED', 'EXPIRED'].includes(status))
+    throw new Error('INCIDENT: onbekende runstatus. Geen review of nieuwe start.');
+  return [{ json: { ...expected, status, reconciled: true, observedRunIds: observed } }];
+}
+http('Lees runlijst initieel', 'GET', runListUrl, [2420, -180], 'cursor');
+code('Reconcile initieel', reconcileRunList, [2640, -180]);
 http('Lees Cursor run', 'GET', "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId + '/runs/' + $('Cursor run kiezen').first().json.runId }}", [2420, 0], 'cursor');
 code('Cursor status', function () {
   const r = $input.first().json;
@@ -156,7 +183,17 @@ code('Cursor resultaat', function () {
       found ? 'PR gevonden voor handmatige browserreview. Geen automatische review.' :
       'Controleer de run en PR. Er volgt geen automatische review.' } }];
 }, [3080, 140]);
-condition('Review klaar', '={{ $json.readyForReview }}', [3300, 140]);
+http('Lees runlijst eind', 'GET', runListUrl, [3300, 140], 'cursor');
+code('Reconcile eind', reconcileRunList, [3520, 140]);
+code('Gecontroleerd resultaat', function () {
+  const inventory = $input.first().json;
+  const result = $('Cursor resultaat').first().json;
+  if (inventory.reconciled !== true || inventory.runId !== result.runId ||
+      inventory.agentId !== result.agentId || inventory.status !== result.status)
+    throw new Error('INCIDENT: runstatus of identiteit veranderde tijdens eindcontrole. Geen review of nieuwe start.');
+  return [{ json: { ...result, reconciled: true, observedRunIds: inventory.observedRunIds } }];
+}, [3740, 140]);
+condition('Review klaar', '={{ $json.reconciled === true && $json.readyForReview === true }}', [3960, 140]);
 code('Einde zonder review', function () { return $input.all(); }, [3520, 400]);
 http('Controleer laatste Cursor-agent', 'GET', "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId }}", [3520, 140], 'cursor');
 code('Controleer Cursor-koppeling', function () {
@@ -164,7 +201,7 @@ code('Controleer Cursor-koppeling', function () {
   const run = $('Cursor run kiezen').first().json;
   if (agent.id !== run.agentId || agent.latestRunId !== run.runId)
     throw new Error('Cursor heeft een andere laatste run. Controleer de PR voordat je reviewt.');
-  return $('Cursor resultaat').all();
+  return $('Gecontroleerd resultaat').all();
 }, [3740, 140]);
 code('Koppel PR-review', function () {
   const r = $input.first().json;
@@ -221,9 +258,12 @@ link('Nieuwe taak', 'Start Cursor'); link('Nieuwe taak', 'Lees Cursor agent', 1)
 link('Actie aan', 'Lees basis'); 
 for (const [a, b] of [['Lees basis', 'Lees AGENTS basis'], ['Lees AGENTS basis', 'Lees issue'],
   ['Lees issue', 'Bereid opdracht'], ['Bereid opdracht', 'Nieuwe taak'], ['Start Cursor', 'Cursor run kiezen'],
-  ['Lees Cursor agent', 'Cursor run kiezen'], ['Cursor run kiezen', 'Lees Cursor run'],
+  ['Lees Cursor agent', 'Cursor run kiezen'], ['Cursor run kiezen', 'Lees runlijst initieel'],
+  ['Lees runlijst initieel', 'Reconcile initieel'], ['Reconcile initieel', 'Lees Cursor run'],
   ['Lees Cursor run', 'Cursor status'], ['Cursor status', 'Nog wachten'], ['Nog wachten', 'Wacht 20 seconden'],
-  ['Wacht 20 seconden', 'Lees Cursor run'], ['Cursor resultaat', 'Review klaar'],
+  ['Wacht 20 seconden', 'Lees Cursor run'], ['Cursor resultaat', 'Lees runlijst eind'],
+  ['Lees runlijst eind', 'Reconcile eind'], ['Reconcile eind', 'Gecontroleerd resultaat'],
+  ['Gecontroleerd resultaat', 'Review klaar'],
   ['Review klaar', 'Controleer laatste Cursor-agent'], ['Controleer laatste Cursor-agent', 'Controleer Cursor-koppeling'],
   ['Controleer Cursor-koppeling', 'Koppel PR-review'], ['Koppel PR-review', 'Controleer instellingen']]) link(a, b);
 link('Nog wachten', 'Cursor resultaat', 1); link('Review klaar', 'Einde zonder review', 1);
@@ -241,6 +281,20 @@ for (const node of nodes) {
 }
 start.position = [2200, -180];
 nodes.find(n => n.name === 'Lees Cursor agent').position = [2200, 120];
+const positions = {
+  'Lees runlijst initieel': [2640, 0], 'Reconcile initieel': [2860, 0],
+  'Lees Cursor run': [3080, 0], 'Cursor status': [3300, 0], 'Nog wachten': [3520, 0],
+  'Wacht 20 seconden': [3520, -220], 'Cursor resultaat': [3740, 140],
+  'Lees runlijst eind': [3960, 140], 'Reconcile eind': [4180, 140],
+  'Gecontroleerd resultaat': [4400, 140], 'Review klaar': [4620, 140],
+  'Einde zonder review': [4840, 400], 'Controleer laatste Cursor-agent': [4840, 140],
+  'Controleer Cursor-koppeling': [5060, 140], 'Koppel PR-review': [5280, 140],
+};
+for (const n of nodes) {
+  if (positions[n.name]) n.position = positions[n.name];
+  else if (reviewNames.includes(n.name)) n.position[0] += 1100;
+}
+
 const workflow = { name: 'Agentensemble – Cursor bouwt en Claude reviewt', active: false, nodes, connections,
   settings: { executionOrder: 'v1' }, pinData: {} };
 fs.writeFileSync(path.join(root, 'n8n/agentensemble-cursor-claude.json'), JSON.stringify(workflow, null, 2) + '\n');
