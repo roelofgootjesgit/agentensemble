@@ -137,3 +137,15 @@ test('default is off, paid review and comment publication are opt-in', () => {
     { 'Controleer opdracht': { ...config, review_enabled: undefined } });
   assert.equal(missing.readyForReview, false);
 });
+
+test('review mode without explicit paid opt-in only hands off PR metadata', () => {
+  const branch = { branch: 'cursor/demo', prUrl: 'https://github.com/roelofgootjesgit/goldbump/pull/12' };
+  for (const review_enabled of [false, undefined, 'true']) {
+    const result = run('Cursor resultaat', { status: 'FINISHED', branches: [branch] },
+      { 'Controleer opdracht': { ...config, mode: 'review', review_enabled } });
+    assert.equal(result.readyForReview, false);
+    assert.equal(result.pr_number, 12);
+    assert.match(result.message, /browserreview/);
+  }
+  assert.equal(workflow.connections['Review klaar'].main[1][0].node, 'Einde zonder review');
+});
