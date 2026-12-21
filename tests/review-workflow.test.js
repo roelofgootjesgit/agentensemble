@@ -24,6 +24,7 @@ test("disabled by default and all connections resolve", () => {
   const s = JSON.parse(node("Instellingen").parameters.jsonOutput);
   assert.equal(s.review_enabled, false);
   assert.equal(s.publish_comment, false);
+  assert.equal(s.gpt_triage, false);
   for (const [from, branches] of Object.entries(workflow.connections)) {
     assert.ok(node(from));
     for (const branch of branches.main) for (const link of branch) assert.ok(node(link.node));
@@ -35,6 +36,17 @@ test("settings reject missing models or invalid repositories", () => {
   assert.throws(() => run("Controleer instellingen",{...settings,repository:"../bad/path"}));
   assert.throws(() => run("Controleer instellingen",{...settings,gpt_model:""}));
   assert.equal(run("Controleer instellingen",settings).pr_number,1);
+});
+test("GPT triage requires separate explicit opt-in", () => {
+  const defaults = JSON.parse(node("Instellingen").parameters.jsonOutput);
+  const enabled = {...defaults, review_enabled:true, repository:"example/project", pr_number:1, claude_model:"test-claude"};
+  const response = {stop_reason:"end_turn",content:[{type:"text",text:JSON.stringify({verdict:"REQUEST_CHANGES",findings:["One issue"]})}]};
+  for (const gpt_triage of [false, undefined, "true"]) {
+    const config = run("Controleer instellingen", {...enabled,gpt_triage});
+    assert.equal(run("Claude oordeel",response,{"Controleer instellingen":config}).needs_triage,false);
+  }
+  const config = run("Controleer instellingen", {...enabled,gpt_triage:true,gpt_model:"test-gpt"});
+  assert.equal(run("Claude oordeel",response,{"Controleer instellingen":config}).needs_triage,true);
 });
 test("PR and complete patch are pinned", () => {
   assert.equal(run("Controleer PR",pr).head.sha,head);
