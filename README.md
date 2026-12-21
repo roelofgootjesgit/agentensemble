@@ -13,7 +13,7 @@ Lees [de volledige werkwijze](docs/werkwijze.md) voor de inrichting, kosten, con
 
 ## Cursor en Claude samen
 
-Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaardstand is off. Selecteer de bestaande credentials in n8n en vul de doelrepo en het issuenummer in bij Instellingen. De eigenaar beslist wanneer mode op start gaat. Laat review_enabled en publish_comment standaard false; de PR wordt doorgegeven voor handmatige browserreview. Zie de volledige werkwijze voor statuscontrole en herreview.
+Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaardstand is off. Selecteer de bestaande credentials in n8n en vul de doelrepo en het issuenummer in bij Instellingen. De eigenaar beslist wanneer mode op start gaat. Laat review_enabled en publish_comment standaard false; de PR wordt doorgegeven voor handmatige browserreview. Status en review vereisen de oorspronkelijke `expected_run_id`; de workflow controleert de volledige opgevraagde runlijst vóór reviewoverdracht en blokkeert onverwachte runs of onvolledige antwoorden. Zie de volledige werkwijze voor beperkingen.
 
 ## API-review uitvoeren (optionele fallback)
 
