@@ -20,7 +20,7 @@ Importeer n8n/agentensemble-cursor-claude.json als nieuwe workflow. De standaard
 1. Importeer `n8n/agentensemble-review.json` in n8n. De workflow begint uitgeschakeld voor modelaanroepen.
 2. Selecteer in de GitHub HTTP-nodes je GitHub-credential. Gebruik leesrechten voor reviews. Voor commentaar zijn ook schrijfrechten op issues nodig.
 3. Selecteer in **Claude review** en, indien gewenst, **GPT triage** de bestaande Anthropic- en OpenAI-credentials.
-4. Vul bij **Instellingen** de repository, het PR-nummer en de modelnamen in. Zet `review_enabled` alleen voor een bedoelde review op `true`. GPT wordt alleen aangeroepen als Claude problemen meldt en `gpt_triage` aan staat.
+4. Vul bij **Instellingen** de repository, het PR-nummer en het Claude-model in. Zet `review_enabled` alleen voor een bedoelde review op `true`. Laat `gpt_triage` standaard op `false`; vul pas een GPT-model in en zet `gpt_triage` op `true` na afzonderlijke toestemming en budgetcontrole. GPT wordt dan alleen aangeroepen als Claude problemen meldt.
 5. Start handmatig. Het resultaat staat bij **Resultaat**. Zet `publish_comment` alleen aan als het verslag op die PR mag worden geplaatst.
 
 De workflow leest de projectinstructies op de basiscommit en alle beschikbare patches. Bij een gewijzigde head, ontbrekende patch, meer dan 100 bestanden of een te grote bundel stopt hij. Controleer of aanvullende projectspecifieke context nodig is en zet die bij `extra_context`. PR-inhoud gaat bij een ingeschakelde review naar de ingestelde modelproviders. Neem geen geheimen op in de context.
