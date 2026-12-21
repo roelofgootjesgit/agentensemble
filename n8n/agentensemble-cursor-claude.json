@@ -20,7 +20,7 @@
       "typeVersion": 3.4,
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
+        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"expected_run_id\": \"\",\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
         "options": {}
       },
       "position": [
@@ -34,7 +34,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
+        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
       },
       "position": [
         440,
@@ -291,10 +291,42 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const agent = r.agent || r;\n  const run = r.run || {};\n  const runId = run.id || agent.latestRunId;\n  if (agent.id !== c.agentId || !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(runId || ''))\n    throw new Error('Geen passende Cursor-run. Controleer de bestaande run voor je opnieuw start.');\n  return [{ json: { agentId: c.agentId, runId } }];"
+        "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const agent = r.agent || r;\n  const run = r.run || {};\n  const runId = c.mode === 'start' ? run.id : c.expected_run_id;\n  if (c.mode === 'start' && (run.agentId !== c.agentId || (agent.latestRunId && agent.latestRunId !== runId)))\n    throw new Error('INCIDENT: startantwoord mist eenduidige agent/run-identiteit. Niet opnieuw starten.');\n  if (agent.id !== c.agentId || !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(runId || ''))\n    throw new Error('Geen passende Cursor-run. Controleer de bestaande run voor je opnieuw start.');\n  return [{ json: { agentId: c.agentId, runId } }];"
       },
       "position": [
         2420,
+        0
+      ]
+    },
+    {
+      "id": "9709772d-58d5-50c3-becb-6bf6d536b1a2",
+      "name": "Lees runlijst initieel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId + '/runs' }}",
+        "options": {
+          "timeout": 180000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth"
+      },
+      "position": [
+        2640,
+        0
+      ]
+    },
+    {
+      "id": "92e6784b-5a1b-5fe4-93ea-676866ba4569",
+      "name": "Reconcile initieel",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const page = $input.first().json;\n  const expected = $('Cursor run kiezen').first().json;\n  if ($input.all().length !== 1 || !page || !Array.isArray(page.items) ||\n      (page.nextCursor !== undefined && page.nextCursor !== null))\n    throw new Error('INCIDENT: runlijst ongeldig of onvolledig. Geen review, retry of nieuwe start.');\n  const observed = page.items.map(r => r?.id);\n  if (page.items.length !== 1 || observed[0] !== expected.runId ||\n      page.items[0]?.agentId !== expected.agentId)\n    throw new Error('INCIDENT: verwachte run ' + expected.runId + '; aangetroffen ' +\n      JSON.stringify(observed) + '. Geen review, retry of nieuwe start.');\n  const status = page.items[0].status;\n  if (!['CREATING', 'RUNNING', 'WAITING_FOR_BACKGROUND_WORK', 'FINISHED', 'ERROR', 'CANCELLED', 'EXPIRED'].includes(status))\n    throw new Error('INCIDENT: onbekende runstatus. Geen review of nieuwe start.');\n  return [{ json: { ...expected, status, reconciled: true, observedRunIds: observed } }];"
+      },
+      "position": [
+        2860,
         0
       ]
     },
@@ -313,7 +345,7 @@
         "genericAuthType": "httpTemplatedCustomAuth"
       },
       "position": [
-        2640,
+        3080,
         0
       ]
     },
@@ -326,7 +358,7 @@
         "jsCode": "const r = $input.first().json;\n  const run = r.run || r;\n  const t = $('Cursor run kiezen').first().json;\n  if (run.id !== t.runId || run.agentId !== t.agentId) throw new Error('Cursor gaf een andere run terug.');\n  const active = ['CREATING', 'RUNNING', 'WAITING_FOR_BACKGROUND_WORK'].includes(run.status);\n  if (!active && !['FINISHED', 'ERROR', 'CANCELLED', 'EXPIRED'].includes(run.status))\n    throw new Error('Onbekende Cursor-status ' + run.status);\n  return [{ json: { ...t, status: run.status, active, poll: $runIndex + 1,\n    keepPolling: active && $runIndex < 29, branches: run.git?.branches || [] } }];"
       },
       "position": [
-        2860,
+        3300,
         0
       ]
     },
@@ -360,7 +392,7 @@
         "options": {}
       },
       "position": [
-        3080,
+        3520,
         0
       ]
     },
@@ -374,7 +406,7 @@
         "unit": "seconds"
       },
       "position": [
-        3080,
+        3520,
         -220
       ]
     },
@@ -387,7 +419,52 @@
         "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const matches = [];\n  for (const b of r.branches || []) {\n    const match = typeof b.prUrl === 'string' && b.prUrl.match(/^https:\\/\\/github\\.com\\/([^/?#]+)\\/([^/?#]+)\\/pull\\/([1-9][0-9]*)$/i);\n    if (!match || (match[1] + '/' + match[2]).toLowerCase() !== String(c.repository).toLowerCase() ||\n        !Number.isSafeInteger(Number(match[3])) || typeof b.branch !== 'string' || !b.branch) continue;\n    matches.push({ number: Number(match[3]), branch: b.branch });\n  }\n  const unique = [...new Map(matches.map(x => [x.number, x])).values()];\n  const found = r.status === 'FINISHED' && unique.length === 1;\n  const ready = ['start', 'review'].includes(c.mode) && c.review_enabled === true && found;\n  return [{ json: { ...r, readyForReview: ready, pr_number: found ? unique[0].number : null,\n    pr_branch: found ? unique[0].branch : null,\n    message: r.active ? 'Run nog actief. Gebruik status met hetzelfde issue.' :\n      ready ? 'PR gevonden voor expliciet ingeschakelde API-review.' :\n      found ? 'PR gevonden voor handmatige browserreview. Geen automatische review.' :\n      'Controleer de run en PR. Er volgt geen automatische review.' } }];"
       },
       "position": [
-        3300,
+        3740,
+        140
+      ]
+    },
+    {
+      "id": "128297ce-1dc1-5a48-8bc5-3141faeef47f",
+      "name": "Lees runlijst eind",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.cursor.com/v1/agents/' + $('Cursor run kiezen').first().json.agentId + '/runs' }}",
+        "options": {
+          "timeout": 180000
+        },
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpTemplatedCustomAuth"
+      },
+      "position": [
+        3960,
+        140
+      ]
+    },
+    {
+      "id": "7d06193b-3e8b-55c2-8ab3-9e6fcbd14f8a",
+      "name": "Reconcile eind",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const page = $input.first().json;\n  const expected = $('Cursor run kiezen').first().json;\n  if ($input.all().length !== 1 || !page || !Array.isArray(page.items) ||\n      (page.nextCursor !== undefined && page.nextCursor !== null))\n    throw new Error('INCIDENT: runlijst ongeldig of onvolledig. Geen review, retry of nieuwe start.');\n  const observed = page.items.map(r => r?.id);\n  if (page.items.length !== 1 || observed[0] !== expected.runId ||\n      page.items[0]?.agentId !== expected.agentId)\n    throw new Error('INCIDENT: verwachte run ' + expected.runId + '; aangetroffen ' +\n      JSON.stringify(observed) + '. Geen review, retry of nieuwe start.');\n  const status = page.items[0].status;\n  if (!['CREATING', 'RUNNING', 'WAITING_FOR_BACKGROUND_WORK', 'FINISHED', 'ERROR', 'CANCELLED', 'EXPIRED'].includes(status))\n    throw new Error('INCIDENT: onbekende runstatus. Geen review of nieuwe start.');\n  return [{ json: { ...expected, status, reconciled: true, observedRunIds: observed } }];"
+      },
+      "position": [
+        4180,
+        140
+      ]
+    },
+    {
+      "id": "ee8043aa-c3d2-522a-afd0-21fda057eb56",
+      "name": "Gecontroleerd resultaat",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const inventory = $input.first().json;\n  const result = $('Cursor resultaat').first().json;\n  if (inventory.reconciled !== true || inventory.runId !== result.runId ||\n      inventory.agentId !== result.agentId || inventory.status !== result.status)\n    throw new Error('INCIDENT: runstatus of identiteit veranderde tijdens eindcontrole. Geen review of nieuwe start.');\n  return [{ json: { ...result, reconciled: true, observedRunIds: inventory.observedRunIds } }];"
+      },
+      "position": [
+        4400,
         140
       ]
     },
@@ -407,7 +484,7 @@
           "conditions": [
             {
               "id": "a4d9e870-2ea4-55d8-95d1-6bef53de73cc",
-              "leftValue": "={{ $json.readyForReview }}",
+              "leftValue": "={{ $json.reconciled === true && $json.readyForReview === true }}",
               "rightValue": true,
               "operator": {
                 "type": "boolean",
@@ -421,7 +498,7 @@
         "options": {}
       },
       "position": [
-        3520,
+        4620,
         140
       ]
     },
@@ -434,7 +511,7 @@
         "jsCode": "return $input.all();"
       },
       "position": [
-        3740,
+        4840,
         400
       ]
     },
@@ -453,7 +530,7 @@
         "genericAuthType": "httpTemplatedCustomAuth"
       },
       "position": [
-        3740,
+        4840,
         140
       ]
     },
@@ -463,10 +540,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const agent = $input.first().json;\n  const run = $('Cursor run kiezen').first().json;\n  if (agent.id !== run.agentId || agent.latestRunId !== run.runId)\n    throw new Error('Cursor heeft een andere laatste run. Controleer de PR voordat je reviewt.');\n  return $('Cursor resultaat').all();"
+        "jsCode": "const agent = $input.first().json;\n  const run = $('Cursor run kiezen').first().json;\n  if (agent.id !== run.agentId || agent.latestRunId !== run.runId)\n    throw new Error('Cursor heeft een andere laatste run. Controleer de PR voordat je reviewt.');\n  return $('Gecontroleerd resultaat').all();"
       },
       "position": [
-        3960,
+        5060,
         140
       ]
     },
@@ -479,7 +556,7 @@
         "jsCode": "const r = $input.first().json;\n  const c = $('Controleer opdracht').first().json;\n  const task = $('Bereid opdracht').first().json;\n  return [{ json: { repository: c.repository, pr_number: r.pr_number, pr_branch: r.pr_branch,\n    review_enabled: true, publish_comment: c.publish_comment === true, gpt_triage: false,\n    claude_model: c.claude_model, max_diff_chars: c.max_diff_chars, max_output_tokens: c.max_output_tokens,\n    extra_context: 'Oorspronkelijke opdracht op basiscommit ' + task.baseSha + ':\\n' + task.prompt } }];"
       },
       "position": [
-        4180,
+        5280,
         140
       ]
     },
@@ -489,7 +566,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4400,
+        5500,
         140
       ],
       "parameters": {
@@ -502,7 +579,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        4620,
+        5720,
         140
       ],
       "parameters": {
@@ -538,7 +615,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        4840,
+        5940,
         140
       ],
       "parameters": {
@@ -551,7 +628,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5060,
+        6160,
         140
       ],
       "parameters": {
@@ -587,7 +664,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5280,
+        6380,
         140
       ],
       "parameters": {
@@ -623,7 +700,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5500,
+        6600,
         140
       ],
       "parameters": {
@@ -636,7 +713,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        5720,
+        6820,
         140
       ],
       "parameters": {
@@ -672,7 +749,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        5940,
+        7040,
         140
       ],
       "parameters": {
@@ -685,7 +762,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        6160,
+        7260,
         140
       ],
       "parameters": {
@@ -717,7 +794,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6380,
+        7480,
         140
       ],
       "parameters": {
@@ -730,7 +807,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        6600,
+        7700,
         140
       ],
       "parameters": {
@@ -743,7 +820,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        6820,
+        7920,
         140
       ],
       "parameters": {
@@ -779,7 +856,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        7040,
+        8140,
         140
       ],
       "parameters": {
@@ -792,7 +869,7 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.2,
       "position": [
-        7260,
+        8360,
         140
       ],
       "parameters": {
@@ -826,7 +903,7 @@
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4.4,
       "position": [
-        7480,
+        8580,
         140
       ],
       "parameters": {
@@ -866,7 +943,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        7700,
+        8800,
         140
       ],
       "parameters": {
@@ -1014,6 +1091,28 @@
       "main": [
         [
           {
+            "node": "Lees runlijst initieel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lees runlijst initieel": {
+      "main": [
+        [
+          {
+            "node": "Reconcile initieel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile initieel": {
+      "main": [
+        [
+          {
             "node": "Lees Cursor run",
             "type": "main",
             "index": 0
@@ -1073,6 +1172,39 @@
       ]
     },
     "Cursor resultaat": {
+      "main": [
+        [
+          {
+            "node": "Lees runlijst eind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lees runlijst eind": {
+      "main": [
+        [
+          {
+            "node": "Reconcile eind",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reconcile eind": {
+      "main": [
+        [
+          {
+            "node": "Gecontroleerd resultaat",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gecontroleerd resultaat": {
       "main": [
         [
           {
