@@ -14,7 +14,7 @@ const root = path.resolve(__dirname, '..');
 const review = JSON.parse(fs.readFileSync(path.join(root, 'n8n/agentensemble-review.json'), 'utf8'));
 const nodes = [];
 const connections = {};
-const body = fn => fn.toString().slice(fn.toString().indexOf('{') + 1, -1).trim();
+const body = fn => fn.toString().replace(/\r\n/g, '\n').slice(fn.toString().replace(/\r\n/g, '\n').indexOf('{') + 1, -1).trim();
 const add = (name, type, typeVersion, parameters, position) => {
   const node = { id: idFor(name), name, type: 'n8n-nodes-base.' + type, typeVersion, parameters, position };
   nodes.push(node);
@@ -55,6 +55,7 @@ add('Instellingen', 'set', 3.4, {
     publish_comment: false, claude_model: 'claude-sonnet-4-6',
     max_diff_chars: 80000, max_output_tokens: 2000,
     ledger_probe_table_id: '', ledger_probe_expected_revision: -1, ledger_probe_expected_nonce: '',
+    ledger_probe_expected_state_json: '', ledger_probe_fire_at: '',
   }, null, 2), options: {},
 }, [220, 0]);
 code('Controleer opdracht', function () {
@@ -66,10 +67,23 @@ code('Controleer opdracht', function () {
         !Number.isSafeInteger(c.ledger_probe_expected_revision) || c.ledger_probe_expected_revision < 0 ||
         c.ledger_probe_expected_revision >= Number.MAX_SAFE_INTEGER ||
         typeof c.ledger_probe_expected_nonce !== 'string' ||
-        !/^[a-zA-Z0-9_-]{1,80}$/.test(c.ledger_probe_expected_nonce))
+        !/^[a-zA-Z0-9_-]{1,80}$/.test(c.ledger_probe_expected_nonce) ||
+        typeof c.ledger_probe_expected_state_json !== 'string' || !c.ledger_probe_expected_state_json)
       throw new Error('BLOCKED: vul uitsluitend de geisoleerde CAS-fixture in.');
+    try { JSON.parse(c.ledger_probe_expected_state_json); }
+    catch { throw new Error('BLOCKED: CAS-fixture stateJson is ongeldig.'); }
+    const fireAt = c.ledger_probe_fire_at;
+    if (typeof fireAt !== 'string' || !fireAt.trim())
+      throw new Error('BLOCKED: gedeelde UTC-vuurtijd ontbreekt.');
+    if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(fireAt) || !Number.isFinite(Date.parse(fireAt)))
+      throw new Error('BLOCKED: gedeelde UTC-vuurtijd is ongeldig.');
+    const fireIso = new Date(Date.parse(fireAt)).toISOString();
+    const fireNorm = fireAt.includes('.') ? fireAt : fireAt.replace(/Z$/, '.000Z');
+    if (fireIso !== fireNorm) throw new Error('BLOCKED: gedeelde UTC-vuurtijd is ongeldig.');
+    if (Date.parse(fireAt) <= Date.now()) throw new Error('BLOCKED: gedeelde UTC-vuurtijd is verlopen.');
     return [{json:{mode:'ledger_probe',tableId:c.ledger_probe_table_id,
-      expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce}}];
+      expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce,
+      expectedStateJson:c.ledger_probe_expected_state_json,fireAt}}];
   }
   // No production atomic ledger is verified yet. Block all starts before external calls.
   if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');
@@ -113,49 +127,96 @@ code('Bereid CAS proef', function () {
   const items = $input.all();
   const row = items[0]?.json;
   if (items.length !== 1 || !row || row.scope !== 'AE_CAS_PROBE_ONLY_V1' ||
+      row.scope === 'AE_DISPATCH_LEDGER_V1' ||
       !Number.isSafeInteger(row.id) || row.id < 1 ||
-      row.revision !== c.expectedRevision || row.nonce !== c.expectedNonce)
+      row.revision !== c.expectedRevision || row.nonce !== c.expectedNonce ||
+      row.stateJson !== c.expectedStateJson)
     throw new Error('BLOCKED: ontbrekende, meervoudige of gewijzigde CAS-fixture.');
+  if (typeof $execution?.id !== 'string' || !$execution.id)
+    throw new Error('BLOCKED: ontbrekende execution identity.');
+  if (typeof c.fireAt !== 'string' || Date.parse(c.fireAt) <= Date.now())
+    throw new Error('BLOCKED: gedeelde UTC-vuurtijd ontbreekt of is verlopen.');
   const nonce = require('crypto').randomUUID();
-  return [{json:{id:row.id,oldRevision:row.revision,oldNonce:row.nonce,
-    newRevision:row.revision+1,newNonce:nonce}}];
+  const newStateJson = JSON.stringify({schema:1,activeKey:null,claims:[],probe:nonce});
+  return [{json:{id:row.id,scope:row.scope,executionId:$execution.id,fireAt:c.fireAt,
+    oldRevision:row.revision,oldNonce:row.nonce,oldStateJson:row.stateJson,
+    expected:{id:row.id,scope:row.scope,revision:row.revision,nonce:row.nonce,stateJson:row.stateJson},
+    newRevision:row.revision+1,newNonce:nonce,newStateJson}}];
 },[1100,-420]);
-add('Wacht op tweede CAS proef','wait',1.1,{amount:15,unit:'seconds'},[1320,-420]);
+add('Wacht tot gedeelde CAS vuurtijd','wait',1.1,{
+  resume:'specificTime', dateTime:"={{ $('Controleer opdracht').first().json.fireAt }}",
+},[1320,-420]);
+code('Markeer CAS update start', function () {
+  const prepared = $('Bereid CAS proef').first().json;
+  const fireAtMs = Date.parse(prepared.fireAt);
+  if (!Number.isFinite(fireAtMs) || Date.now() < fireAtMs)
+    throw new Error('BLOCKED: CAS-update startte voor de gedeelde vuurtijd.');
+  return [{json:{...prepared, reachedConditionalUpdate:true, updateStartedAt:new Date().toISOString()}}];
+},[1540,-420]);
 const casUpdate = add('CAS voorwaardelijke update','dataTable',1,{
   resource:'row',operation:'update',dataTableId:tableSelector,
   matchType:'allConditions',filters:{conditions:[
     fixtureScope,{keyName:'id',condition:'eq',keyValue:'={{ $json.id }}'},
     {keyName:'revision',condition:'eq',keyValue:'={{ $json.oldRevision }}'},
     {keyName:'nonce',condition:'eq',keyValue:'={{ $json.oldNonce }}'},
+    {keyName:'stateJson',condition:'eq',keyValue:'={{ $json.oldStateJson }}'},
   ]},columns:{mappingMode:'defineBelow',value:{
-    revision:'={{ $json.newRevision }}',nonce:'={{ $json.newNonce }}',
+    revision:'={{ $json.newRevision }}',nonce:'={{ $json.newNonce }}',stateJson:'={{ $json.newStateJson }}',
   },schema:[{id:'revision',displayName:'revision',type:'number',display:true,defaultMatch:false,canBeUsedToMatch:true},
-    {id:'nonce',displayName:'nonce',type:'string',display:true,defaultMatch:false,canBeUsedToMatch:true}],
+    {id:'nonce',displayName:'nonce',type:'string',display:true,defaultMatch:false,canBeUsedToMatch:true},
+    {id:'stateJson',displayName:'stateJson',type:'string',display:true,defaultMatch:false,canBeUsedToMatch:true}],
     matchingColumns:[],attemptToConvertTypes:false,convertFieldsToString:false},options:{},
-},[1540,-420]);
-casUpdate.alwaysOutputData = true;
-code('Controleer CAS update', function () {
-  const expected = $('Bereid CAS proef').first().json;
-  const items = $input.all();
-  const row = items[0]?.json;
-  if (items.length !== 1 || !row || row.id !== expected.id ||
-      row.scope !== 'AE_CAS_PROBE_ONLY_V1' || row.revision !== expected.newRevision ||
-      row.nonce !== expected.newNonce)
-    throw new Error('BLOCKED: CAS niet eenduidig bevestigd; geen retry.');
-  return [{json:expected}];
 },[1760,-420]);
-getFixture('Herlees CAS fixture',[1980,-420]);
+casUpdate.alwaysOutputData = true;
+code('Leg CAS update vast', function () {
+  const started = $('Markeer CAS update start').first().json;
+  const items = $input.all().map(item => item.json);
+  return [{json:{...started, updateEndedAt:new Date().toISOString(), updateRows:items}}];
+},[1980,-420]);
+getFixture('Herlees CAS fixture',[2200,-420]);
 code('CAS bewijs',function () {
-  const expected = $('Bereid CAS proef').first().json;
-  const items = $input.all();
-  const row = items[0]?.json;
-  if (items.length !== 1 || !row || row.id !== expected.id ||
-      row.scope !== 'AE_CAS_PROBE_ONLY_V1' || row.revision !== expected.newRevision ||
-      row.nonce !== expected.newNonce)
-    throw new Error('BLOCKED: CAS readback wijkt af; geen retry.');
-  return [{json:{status:'CAS_PROBE_CONFIRMED',revision:row.revision,nonce:row.nonce,
-    productionDispatchAuthorized:false}}];
-},[2200,-420]);
+  const started = $('Leg CAS update vast').first().json;
+  const expected = {
+    id:started.id, scope:started.scope, revision:started.oldRevision, nonce:started.oldNonce,
+    stateJson:started.oldStateJson, newRevision:started.newRevision, newNonce:started.newNonce,
+    newStateJson:started.newStateJson,
+  };
+  const readbackRows = $input.all().map(item => item.json);
+  const updateRows = Array.isArray(started.updateRows) ? started.updateRows : [];
+  const one = rows => Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  const matches = row => !!row && row.id === expected.id && row.scope === 'AE_CAS_PROBE_ONLY_V1' &&
+    row.revision === expected.newRevision && row.nonce === expected.newNonce &&
+    row.stateJson === expected.newStateJson;
+  const emptyUpdate = updateRows.length === 0 || (updateRows.length === 1 && updateRows[0] &&
+    updateRows[0].id === undefined && updateRows[0].revision === undefined &&
+    updateRows[0].nonce === undefined && updateRows[0].stateJson === undefined);
+  const evidence = {
+    executionId:started.executionId, fireAt:started.fireAt, reachedConditionalUpdate:true,
+    initial:{id:started.id,scope:started.scope,revision:started.oldRevision,nonce:started.oldNonce,stateJson:started.oldStateJson},
+    expected:{id:started.id,scope:started.scope,revision:started.oldRevision,nonce:started.oldNonce,stateJson:started.oldStateJson},
+    replacement:{revision:started.newRevision,nonce:started.newNonce,stateJson:started.newStateJson},
+    updateStartedAt:started.updateStartedAt, updateEndedAt:started.updateEndedAt,
+    updateRows, readbackRows, productionDispatchAuthorized:false, atomicityGuarantee:false,
+  };
+  const updated = one(updateRows);
+  const readback = one(readbackRows);
+  if (matches(updated)) {
+    if (!readback) throw new Error('BLOCKED: onafhankelijke CAS-readback ontbreekt; geen retry.');
+    if (!matches(readback) || updated.revision !== readback.revision ||
+        updated.nonce !== readback.nonce || updated.stateJson !== readback.stateJson)
+      throw new Error('BLOCKED: CAS readback wijkt af; geen retry.');
+    return [{json:{...evidence, status:'CAS_PROBE_CONFIRMED', outcome:'CAS_PROBE_CONFIRMED',
+      revision:readback.revision, nonce:readback.nonce, stateJson:readback.stateJson}}];
+  }
+  if (!emptyUpdate && updateRows.length !== 1)
+    throw new Error('BLOCKED: CAS-update resultaat is ambigu; geen retry.');
+  if (!readback || readback.scope !== 'AE_CAS_PROBE_ONLY_V1' || readback.id !== expected.id)
+    throw new Error('BLOCKED: onafhankelijke CAS-readback ontbreekt of is ambigu; geen retry.');
+  if (matches(readback))
+    throw new Error('BLOCKED: update en onafhankelijke readback zijn tegenstrijdig; geen retry.');
+  return [{json:{...evidence, status:'CAS_PROBE_CONDITIONAL_MISMATCH',
+    outcome:'CAS_PROBE_CONDITIONAL_MISMATCH'}}];
+},[2420,-420]);
 condition('Actie aan', '={{ $json.mode !== "off" }}', [660, 0]);
 code('Uitgeschakeld', function () {
   return [{ json: { status: 'UIT', message: 'Geen API-aanroep. Kies start of status bij Instellingen.' } }];
@@ -324,9 +385,10 @@ nodes.find(n => n.name === 'Claude oordeel').parameters.jsCode = body(function (
 link('Start handmatig', 'Instellingen'); link('Instellingen', 'Controleer opdracht');
 link('Controleer opdracht', 'CAS proef'); link('CAS proef','Actie aan',1);
 link('CAS proef','Lees CAS fixture');
-for (const [a,b] of [['Lees CAS fixture','Bereid CAS proef'],['Bereid CAS proef','Wacht op tweede CAS proef'],
-  ['Wacht op tweede CAS proef','CAS voorwaardelijke update'],
-  ['CAS voorwaardelijke update','Controleer CAS update'],['Controleer CAS update','Herlees CAS fixture'],
+for (const [a,b] of [['Lees CAS fixture','Bereid CAS proef'],['Bereid CAS proef','Wacht tot gedeelde CAS vuurtijd'],
+  ['Wacht tot gedeelde CAS vuurtijd','Markeer CAS update start'],
+  ['Markeer CAS update start','CAS voorwaardelijke update'],
+  ['CAS voorwaardelijke update','Leg CAS update vast'],['Leg CAS update vast','Herlees CAS fixture'],
   ['Herlees CAS fixture','CAS bewijs']]) link(a,b);
 link('Actie aan', 'Uitgeschakeld', 1);
 code('Dispatch geblokkeerd', function () {

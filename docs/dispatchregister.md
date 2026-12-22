@@ -52,51 +52,88 @@ Table binnen het bestaande project, zonder extra server en zonder wijzigingen aa
 ChatGPT OAuth. GitHub blijft uitsluitend voor code en geanonimiseerd testbewijs.
 
 De n8n [Data Table row operations](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.datatable/rows/)
-ondersteunen conditionele update. Dit is nog geen bewijs van atomische compare-and-swap
-(CAS) in de werkelijke Cloud-runtime. Gebruik nooit get+insert of upsert als exclusief
-slot. Alleen AND-filters op de ene bekende rij, namespace, revision en nonce; voor
-productie ook de gelezen stateJson. Geen force, delete of reset van een echte claim.
+beschrijven een conditionele update op één of meer voorwaarden. Die documentatie
+noemt geen compare-and-swap, geen lineariseerbaarheid en geen Cloud-atomiciteitsgarantie.
+
+Broncodelezing, geen live runtimeproef:
+
+- Tag [`n8n@3.7.4`](https://github.com/n8n-io/n8n/blob/n8n@3.7.4/packages/modules/data-table/backend/src/data-table-rows.repository.ts)
+  (`updateRows`) wikkelt de update in een transactie.
+- Op Postgres gebruikt die bron `UPDATE … WHERE filter RETURNING`.
+- Op andere engines, waaronder SQLite, selecteert dezelfde functie eerst matching IDs,
+  voert daarna de gefilterde UPDATE uit en leest die IDs opnieuw. Teruggegeven rijen
+  zijn daardoor geen betrouwbaar winnaarsignaal zonder eigen nonce/stateJson-controle.
+- De Data Table update-node in dezelfde tag geeft de repositoryrijen ongewijzigd door.
+
+Niet vastgesteld voor deze Cloud-instantie: de werkelijke n8n-runtimeversie van de
+Data Table-module, de database-engine, isolatieniveau, lockgedrag en of teruggegeven
+rijen exact de door deze uitvoering gewijzigde rij zijn. Die opslag- en
+concurrency-semantiek blijven **unverified**. Een geslaagde empirische fixtureproef
+is geen algemene atomiciteitsgarantie.
+
+Gebruik nooit get+insert of upsert als exclusief slot. Alleen AND-filters op de ene
+bekende rij, namespace, revision, nonce en de gelezen stateJson. Geen force, delete
+of reset van een echte claim.
 
 `scripts/dispatch-ledger-state.js` plant één simultane claim en accountbrede WIP-
-reservering in één rijmutatie. Bij een eerdere claim stopt elke nieuwe taak, ook
-een ander issue. De exacte eerste providerrespons kan in een volgende CAS worden
-vastgelegd. Er is bewust geen automatische vrijgave/settlement. Dit is nog een
-offline contract, niet gekoppeld aan een Cursor-POST; evidencebron, settlement,
-provider-followups en herstel blijven open. Productie-rij: scope
-`AE_DISPATCH_LEDGER_V1`, revision (number), nonce (string), stateJson (string);
-beginstaat schema 1, activeKey null, claims []. Alleen private opslag.
+reservering in één rijmutatie. Bevestiging van een geslaagde productiemutatie vereist
+zowel het exacte updateresultaat als een onafhankelijke readback van dezelfde
+vervanging. Ontbrekende, afwijkende of ambigue readback faalt gesloten. Bij een
+eerdere claim stopt elke nieuwe taak, ook een ander issue. De exacte eerste
+providerrespons kan in een volgende CAS worden vastgelegd. Er is bewust geen
+automatische vrijgave/settlement. Dit is nog een offline contract, niet gekoppeld
+aan een Cursor-POST; evidencebron, settlement, provider-followups en herstel blijven
+open. Productie-rij: scope `AE_DISPATCH_LEDGER_V1`, revision (number), nonce (string),
+stateJson (string); beginstaat schema 1, activeKey null, claims []. Alleen private opslag.
 
 ### Isolatieproef op n8n Cloud — geen Cursor/Claude/GPT
 
-De export heeft nu een aparte mode `ledger_probe` met drie native Data Table
-nodes. Op 22 december 2026 heeft de live MCP-schema-validator de drie configuraties
-goedgekeurd. Dit is schema-validatie, geen bewijs dat een rij echt is veranderd.
-Startmodus blijft geblokkeerd en de export bevat geen Cursor-POST-node.
+De export heeft een aparte mode `ledger_probe` met native Data Table nodes. Startmodus
+blijft geblokkeerd en de export bevat geen Cursor-POST-node. De eerdere live MCP
+schema-validator keurde de toenmalige drie configuraties goed; dat is geen bewijs
+dat een rij echt is veranderd en dekt de herziene stateJson-/vuurtijdroute niet.
+
+Een conclusieve CAS-proef vereist dat **beide** uitvoeringen de conditionele update
+bereiken met dezelfde initiële verwachte staat. Precies één uitvoering moet de
+mutatie bevestigen; de andere moet een geverifieerde conditionele mismatch of leeg
+updateresultaat plus onafhankelijke readback opleveren. Een uitvoering die stopt
+vóór de conditionele update is INCONCLUSIVE, nooit PASS. Een gedeelde geplande tijd
+alleen is geen bewijs van overlap of atomiciteit.
 
 Na onafhankelijke review en eigenaarstoestemming (geen live import in deze PR):
 
 1. Reserveer de bestaande private n8n-projectomgeving. Maak alleen een geïsoleerde
    fixture-table `AE_CAS_PROBE_ONLY` met custom kolommen scope (string),
-   revision (number), nonce (string). Voeg precies één fictieve rij toe:
-   scope=AE_CAS_PROBE_ONLY_V1, revision=0, nonce=seed. Geen echte taak- of budgetdata.
+   revision (number), nonce (string), stateJson (string). Voeg precies één fictieve
+   rij toe: scope=`AE_CAS_PROBE_ONLY_V1`, revision=0, nonce=`seed`,
+   stateJson=`{"schema":1,"activeKey":null,"claims":[]}`. Geen productiescope
+   `AE_DISPATCH_LEDGER_V1` en geen echte taak- of budgetdata.
 2. Gebruik de beoordeelde export zonder de oude live workflow te overschrijven totdat
    de owner die specifieke wijziging goedkeurt. Geen nieuwe productie-workflow;
-   test de geïsoleerde route in een gecontroleerde draft. Stel mode=ledger_probe,
-   table-ID van uitsluitend de fixture, expected_revision=0, expected_nonce=seed in.
-3. Start twee handmatige **fixture-only** uitvoeringen met dezelfde snapshot,
-   binnen de 15-seconden-wachtstap, zodat beide voorbereidingen zijn voltooid vóór
-   de eerste update. Controleer beide execution logs, exacte IDs, tijdstippen, de
-   uitkomst per update, en de finale rij. Verwacht ten hoogste één bevestigde
-   update met revision=1 en diens eigen nonce; de verliezer moet STOP of een
-   onzekere uitkomst opleveren. Geen heruitvoering van een node of automatische retry.
-   De workflow logt alleen fictieve nonce en revisie; geen model- of GitHub-node
-   is bereikbaar vanaf deze testtak. Dit gebruikt wel n8n-uitvoeringsquota.
+   test de geïsoleerde route in een gecontroleerde draft. Stel mode=`ledger_probe`,
+   table-ID van uitsluitend de fixture, expected_revision=0, expected_nonce=`seed`,
+   expected_state_json exact gelijk aan de seed, en een gedeelde absolute UTC-vuurtijd
+   `ledger_probe_fire_at` in ISO-8601 met `Z`. Ontbrekende, ongeldige of verlopen
+   vuurtijd is STOP.
+3. Start twee handmatige **fixture-only** uitvoeringen met dezelfde snapshot en
+   dezelfde vuurtijd, beide vóór die vuurtijd, zodat beide de rij lezen en daarna
+   tot hetzelfde UTC-tijdstip wachten. De workflow legt execution-ID, initiële
+   revision/nonce/stateJson, verwachte staat en start/einde van de updatenode vast.
+   Controleer beide execution logs. Classificeer het paar offline met
+   `scripts/cas-probe.js`. Verwacht precies één bevestigde update met revision=1,
+   eigen nonce en gewijzigde stateJson, plus onafhankelijke readback; de verliezer
+   moet de update hebben bereikt en een geverifieerde mismatch tonen. Geen
+   heruitvoering van een node of automatische retry. De workflow logt alleen
+   fictieve nonce, revisie en stateJson; geen model- of GitHub-node is bereikbaar
+   vanaf deze testtak. Dit gebruikt wel n8n-uitvoeringsquota.
 4. Herhaal alleen als afzonderlijke vooraf afgesproken fixtureproef met een nieuwe
-   fixture en echte overlap. Bevestig dat stale snapshots niet kunnen overschrijven,
-   nooit beide winners bestaan, en dat de rij duurzaam blijft. Als de echte update
-   geen eenduidige rij teruggeeft of concurrency niet bewezen is: STOP, geen dispatch.
+   fixture en echte overlap van updatepogingen. Bevestig dat stale snapshots niet
+   kunnen overschrijven, nooit beide winners bestaan, en dat de rij duurzaam blijft.
+   Als de echte update geen eenduidige rij teruggeeft, readback ontbreekt of
+   overlap niet bewezen is: STOP, geen dispatch.
 5. Zet na de proef mode=off. Leg bewijs en eventuele beperkingen in issue #6 vast.
-   Geen productie-claim op basis van een proefuitkomst.
+   Geen productie-claim op basis van een proefuitkomst. Een empirische PASS blijft
+   `atomicityGuarantee=false`.
 
 Open vóór activering: betrouwbare evidence, beschermde singleton, productie-CAS
 integratie plus exact één POST en duurzame run-ID-registratie, geen resume/retry

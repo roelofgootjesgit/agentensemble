@@ -7,16 +7,18 @@ const config = {
   review_enabled: true, publish_comment: true, claude_model: 'claude-sonnet-4-6',
   max_diff_chars: 80000, max_output_tokens: 2000,
 };
-function run(name, input, context = {}, index = 0) {
+function run(name, input, context = {}, index = 0, execution = { id: 'exec-fixture-1' }) {
   const get = name => {
     if (!(name in context)) throw new Error('Missing fixture ' + name);
     const item = { json: context[name] };
     return { first: () => item, all: () => [item] };
   };
   const inputItems = Array.isArray(input) ? input.map(json => ({ json })) : [{ json: input }];
-  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', 'URL', nodes.get(name).parameters.jsCode);
-  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer, undefined)[0].json;
+  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', 'URL', '$execution', nodes.get(name).parameters.jsCode);
+  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer, undefined, execution)[0].json;
 }
+const futureFireAt = () => new Date(Date.now() + 60_000).toISOString();
+const probeState = JSON.stringify({schema:1,activeKey:null,claims:[]});
 test('workflow is inactive, has unique nodes and has no embedded credentials', () => {
   assert.equal(workflow.active, false);
   assert.equal(nodes.size, workflow.nodes.length);
@@ -233,37 +235,59 @@ test('unverified production ledger blocks start before external calls; no Cursor
 });
 
 test('native private Data Table CAS probe is isolated from GitHub/model/dispatch paths', () => {
+  const fireAt = futureFireAt();
   const settings = {mode:'ledger_probe',ledger_probe_table_id:'fixtureTable123',
-    ledger_probe_expected_revision:0,ledger_probe_expected_nonce:'seed'};
+    ledger_probe_expected_revision:0,ledger_probe_expected_nonce:'seed',
+    ledger_probe_expected_state_json:probeState,ledger_probe_fire_at:fireAt};
   const c = run('Controleer opdracht', settings);
-  assert.deepEqual(c,{mode:'ledger_probe',tableId:'fixtureTable123',expectedRevision:0,expectedNonce:'seed'});
+  assert.deepEqual(c,{mode:'ledger_probe',tableId:'fixtureTable123',expectedRevision:0,expectedNonce:'seed',
+    expectedStateJson:probeState,fireAt});
   assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_expected_revision:-1}),/BLOCKED/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:''}),/BLOCKED|vuurtijd/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:'not-a-time'}),/vuurtijd/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:'2020-01-01T00:00:00.000Z'}),/verlopen/);
   const scope = 'AE_CAS_PROBE_ONLY_V1';
-  const row = {scope,id:1,revision:0,nonce:'seed'};
+  const row = {scope,id:1,revision:0,nonce:'seed',stateJson:probeState};
   const ctx = {'Controleer opdracht':c};
   const proposed = run('Bereid CAS proef',row,ctx);
   assert.equal(proposed.newRevision,1);
   assert.notEqual(proposed.newNonce,'seed');
-  for(const bad of [{},{...row,scope:'PRODUCTION'},{...row,revision:1},{...row,nonce:'other'},[row,row]])
+  assert.equal(proposed.oldStateJson,probeState);
+  assert.equal(proposed.executionId,'exec-fixture-1');
+  assert.equal(proposed.newStateJson,JSON.stringify({schema:1,activeKey:null,claims:[],probe:proposed.newNonce}));
+  for(const bad of [{},{...row,scope:'PRODUCTION'},{...row,scope:'AE_DISPATCH_LEDGER_V1'},{...row,revision:1},
+    {...row,nonce:'other'},{...row,stateJson:'{"schema":1}'},[row,row]])
     assert.throws(()=>run('Bereid CAS proef',bad,ctx),/BLOCKED/);
+  const wait = nodes.get('Wacht tot gedeelde CAS vuurtijd');
+  assert.equal(wait.parameters.resume,'specificTime');
+  assert.match(wait.parameters.dateTime,/fireAt/);
+  assert.equal(wait.parameters.amount,undefined);
   const n=nodes.get('CAS voorwaardelijke update');
   assert.equal(n.parameters.operation,'update');
   assert.equal(n.parameters.matchType,'allConditions');
-  assert.deepEqual(n.parameters.filters.conditions.map(x=>x.keyName),['scope','id','revision','nonce']);
+  assert.deepEqual(n.parameters.filters.conditions.map(x=>x.keyName),['scope','id','revision','nonce','stateJson']);
   assert.equal(n.retryOnFail,undefined);
   assert.equal(n.alwaysOutputData,true);
-  const receipt={...row,revision:1,nonce:proposed.newNonce};
-  const pctx={'Bereid CAS proef':proposed};
-  for(const bad of [{},{...receipt,nonce:'lost'},{...receipt,id:2},[receipt,receipt]])
-    for(const name of ['Controleer CAS update','CAS bewijs'])
-      assert.throws(()=>run(name,bad,pctx),/BLOCKED/);
-  assert.deepEqual(run('Controleer CAS update',receipt,pctx),proposed);
+  const started = {...proposed,reachedConditionalUpdate:true,updateStartedAt:fireAt};
+  const receipt={...row,revision:1,nonce:proposed.newNonce,stateJson:proposed.newStateJson};
+  const recorded = {...started,updateEndedAt:new Date(Date.parse(fireAt)+5).toISOString(),updateRows:[receipt]};
+  const pctx={'Leg CAS update vast':recorded};
+  for(const bad of [{},{...receipt,nonce:'lost'},{...receipt,id:2},{...receipt,stateJson:probeState},[receipt,receipt]])
+    assert.throws(()=>run('CAS bewijs',bad,pctx),/BLOCKED/);
   assert.equal(run('CAS bewijs',receipt,pctx).productionDispatchAuthorized,false);
+  assert.equal(run('CAS bewijs',receipt,pctx).atomicityGuarantee,false);
+  const mismatch = run('CAS bewijs',{...receipt,nonce:'winner',stateJson:JSON.stringify({schema:1,activeKey:null,claims:[],probe:'winner'})},
+    {'Leg CAS update vast':{...recorded,updateRows:[{}]}});
+  assert.equal(mismatch.outcome,'CAS_PROBE_CONDITIONAL_MISMATCH');
   const walk=(name,seen=new Set())=>{ if(seen.has(name))return seen;seen.add(name);
     for(const out of workflow.connections[name]?.main||[]) for(const e of out) walk(e.node,seen);return seen; };
   const branch=workflow.connections['CAS proef'].main[0][0].node;
-  assert.deepEqual([...walk(branch)],['Lees CAS fixture','Bereid CAS proef','Wacht op tweede CAS proef','CAS voorwaardelijke update',
-    'Controleer CAS update','Herlees CAS fixture','CAS bewijs']);
+  assert.deepEqual([...walk(branch)],['Lees CAS fixture','Bereid CAS proef','Wacht tot gedeelde CAS vuurtijd',
+    'Markeer CAS update start','CAS voorwaardelijke update','Leg CAS update vast','Herlees CAS fixture','CAS bewijs']);
   assert.equal(workflow.connections['CAS proef'].main[1][0].node,'Actie aan');
   assert.equal(workflow.connections['CAS bewijs'],undefined);
+  const reachable = [...walk(branch)];
+  for (const forbidden of ['Lees basis','Lees AGENTS basis','Lees issue','Lees Cursor agent','Claude review',
+    'GPT triage','Dispatch geblokkeerd','Controleer instellingen'])
+    assert.equal(reachable.includes(forbidden),false);
 });

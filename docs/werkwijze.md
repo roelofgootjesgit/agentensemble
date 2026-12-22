@@ -44,6 +44,7 @@ Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat
 | --- | --- |
 | off | Geen externe aanroepen. Geschikt voor een eerste controle van de import. |
 | start | BLOCKED vóór externe aanroepen in deze export; geen Cursor-POST-node. |
+| ledger_probe | Geïsoleerde fictieve Data Table-proef; geen GitHub-, Cursor- of modelnodes. Vereist gedeelde UTC-vuurtijd, stateJson en onafhankelijke readback. Geen productiestart. |
 | status | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Start geen Cursor-run of Claude-review. |
 | review | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Geeft de gevonden PR door voor browserreview; alleen bij expliciete `review_enabled=true` en geslaagde controles volgt een betaalde API-review. |
 

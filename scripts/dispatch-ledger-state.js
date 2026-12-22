@@ -55,12 +55,24 @@ function planReceipt(row,expectedTaskHash,response) {
     fail('uncertain or mismatched first response; reconcile only');
   return mutation(row,{...s,claims:[{...c,state:'RUN_RECORDED',runId:r.id}]});
 }
-function confirmMutation(plan,rows) {
-  const r=Array.isArray(rows)&&rows.length===1?rows[0]:null;
-  if(!r || r.id!==plan.expected.id || r.scope!==scope ||
-    r.revision!==plan.replacement.revision || r.nonce!==plan.replacement.nonce ||
-    r.stateJson!==plan.replacement.stateJson) fail('CAS not exactly confirmed; no retry');
-  read(r);
+function exactOne(rows) {
+  return Array.isArray(rows)&&rows.length===1?rows[0]:null;
+}
+function matchesReplacement(row,plan) {
+  return !!row && row.id===plan.expected.id && row.scope===scope &&
+    row.revision===plan.replacement.revision && row.nonce===plan.replacement.nonce &&
+    row.stateJson===plan.replacement.stateJson;
+}
+function confirmMutation(plan,updateRows,readbackRows) {
+  const updated=exactOne(updateRows);
+  const readback=exactOne(readbackRows);
+  if(!matchesReplacement(updated,plan)) fail('CAS update not exactly confirmed; no retry');
+  if(!readback) fail('independent readback missing or ambiguous; no retry');
+  if(!matchesReplacement(readback,plan)) fail('independent readback mismatch; no retry');
+  if(updated.revision!==readback.revision || updated.nonce!==readback.nonce ||
+    updated.stateJson!==readback.stateJson)
+    fail('update result and independent readback disagree; no retry');
+  read(readback);
   return {status:'LEDGER_CAS_CONFIRMED',productionDispatchAuthorized:false};
 }
 module.exports={planClaim,planReceipt,confirmMutation};

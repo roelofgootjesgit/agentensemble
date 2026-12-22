@@ -18,9 +18,9 @@ test('singleton CAS accounts for different issues and leaves WIP permanently occ
   let row=empty();
   const a=planClaim(row,evidence(1),now),b=planClaim(row,evidence(2),now);
   row=applyFixture(row,a);
-  assert.equal(confirmMutation(a,[row]).productionDispatchAuthorized,false);
+  assert.equal(confirmMutation(a,[row],[row]).productionDispatchAuthorized,false);
   row=applyFixture(row,b);
-  assert.throws(()=>confirmMutation(b,[row]),/BLOCKED/);
+  assert.throws(()=>confirmMutation(b,[row],[row]),/BLOCKED/);
   assert.throws(()=>planClaim(row,evidence(2),now),/WIP/);
   assert.throws(()=>planClaim(row,evidence(1),now),/WIP/);
   assert.equal(JSON.parse(row.stateJson).claims[0].reservedCents,4000);
@@ -31,7 +31,9 @@ test('receipt records only exact first run, never releases claim or automaticall
   const response={agent:{id:c.agentId,latestRunId:runId},run:{id:runId,agentId:c.agentId}};
   assert.throws(()=>planReceipt(row,c.taskHash,{agent:response.agent}),/BLOCKED/);
   assert.throws(()=>planReceipt(row,c.taskHash,{...response,run:{...response.run,agentId:'bad'}}),/BLOCKED/);
-  row=applyFixture(row,planReceipt(row,c.taskHash,response));
+  const receiptPlan=planReceipt(row,c.taskHash,response);
+  row=applyFixture(row,receiptPlan);
+  assert.equal(confirmMutation(receiptPlan,[row],[row]).productionDispatchAuthorized,false);
   assert.equal(JSON.parse(row.stateJson).claims[0].runId,runId);
   assert.throws(()=>planReceipt(row,c.taskHash,response),/BLOCKED/);
   assert.throws(()=>planClaim(row,evidence(2),now),/WIP/);
@@ -40,6 +42,12 @@ test('malformed singleton, wrong namespace, stale or partial CAS response all bl
   const row=empty(),p=planClaim(row,evidence(),now);
   for(const bad of [{...row,scope:'AE_CAS_PROBE_ONLY_V1'},{...row,stateJson:'{'},{...row,stateJson:'{}'}])
     assert.throws(()=>planClaim(bad,evidence(),now),/BLOCKED/);
-  for(const bad of [[],[row],[row,row],[{...row,...p.replacement,stateJson:'{}'}]])
-    assert.throws(()=>confirmMutation(p,bad),/BLOCKED/);
+  const confirmed={...row,...p.replacement};
+  for(const bad of [[],[row],[row,row],[{...row,...p.replacement,stateJson:'{}'}]]) {
+    assert.throws(()=>confirmMutation(p,bad,[confirmed]),/BLOCKED/);
+    assert.throws(()=>confirmMutation(p,[confirmed],bad),/BLOCKED/);
+  }
+  assert.throws(()=>confirmMutation(p,[confirmed]),/BLOCKED/);
+  assert.throws(()=>confirmMutation(p,[confirmed],[]),/BLOCKED/);
+  assert.throws(()=>confirmMutation(p,[confirmed],[{...confirmed,nonce:'other'}]),/BLOCKED/);
 });
