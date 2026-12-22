@@ -229,9 +229,21 @@ test('both inventory GETs are mandatory before paid or browser handoff; no retri
 test('unverified production ledger blocks start before external calls; no Cursor POST node remains', () => {
   const defaultSettings = JSON.parse(nodes.get('Instellingen').parameters.jsonOutput);
   assert.throws(() => run('Controleer opdracht', {...defaultSettings,...config}), /BLOCKED/);
+  assert.throws(() => run('Controleer opdracht', {...defaultSettings,...config}), /Owner-only/);
   assert.throws(() => run('Dispatch geblokkeerd', {}), /BLOCKED/);
   assert.equal(workflow.connections['Nieuwe taak'].main[0][0].node,'Dispatch geblokkeerd');
   assert.equal(workflow.nodes.some(n => n.parameters.method === 'POST' && /api.cursor.com/.test(n.parameters.url || '')),false);
+  assert.equal(workflow.nodes.some(n => /\/runs['"]?\s*$/.test(String(n.parameters.url || '')) && n.parameters.method === 'POST'), false);
+  assert.deepEqual(workflow.pinData, {});
+  assert.equal(workflow.active, false);
+  for (const n of workflow.nodes) assert.notEqual(n.retryOnFail, true);
+});
+test('dispatch export has no follow-up run POST, pinned replay data or resume permission', () => {
+  const urls = workflow.nodes.map(n => String(n.parameters?.url || ''));
+  assert.equal(urls.some(u => /api\.cursor\.com/.test(u) && /\/runs$/.test(u)), false);
+  assert.equal(workflow.nodes.some(n => n.parameters?.method === 'POST' && /cursor/i.test(String(n.parameters?.url || '') + n.name)), false);
+  assert.equal(Object.keys(workflow.pinData || {}).length, 0);
+  assert.equal(workflow.nodes.some(n => n.parameters?.resume === 'webhook' && /dispatch|start cursor/i.test(n.name)), false);
 });
 
 test('native private Data Table CAS probe is isolated from GitHub/model/dispatch paths', () => {

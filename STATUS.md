@@ -44,7 +44,7 @@ Bijgewerkt 2026-12-22 (CET). Dit bestand is het korte operationele overdrachtspu
 - Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
 
 ## Eerstvolgende actie
-PR #12 gemerged op 8993232664474ac93d2bac5b7c0a5622c1cbb7b9. Geïsoleerde CAS-proef: formele PASS, winner 125, loser 124, 120 ms meetvensteroverlap, 106 ms nodeoverlap. atomicityGuarantee=false; productionDispatchAuthorized=false. [Retrospective](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7968933798), [classifierbewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7968992499). Actieve gate: productieadapter-designreview. Geen betaalde start, productieactivatie of QD-003-merge.
+Design PR #14 gemerged op 9945ac8a4a4aadd8c51400048705fe9d9910ba69. Owner autoriseerde uitsluitend offline V2-implementatie; O1 aanvaard. O3 owner-only autorisatie blijft BLOCKED. Geen betaalde start, productieactivatie of QD-003-merge.
 
-## Productieadapter — ontwerp ter review
-Zie [Productieadapter V2](docs/dispatchregister.md). PR #14 REQUEST CHANGES verwerkt; onafhankelijke herreview vereist. Geen productieautorisatie. WIP=1; #13 en QuantMetrics wachten.
+## Productieadapter V2 — offline
+Zie [Productieadapter V2](docs/dispatchregister.md). Offline schema, CAS-overgangen en fail-closed export; productie-dispatch blijft geblokkeerd tot owner-only, runtimegrens en providercontract bewezen zijn. WIP=1; #13 en QuantMetrics wachten.

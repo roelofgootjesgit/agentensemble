@@ -85,8 +85,9 @@ code('Controleer opdracht', function () {
       expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce,
       expectedStateJson:c.ledger_probe_expected_state_json,fireAt}}];
   }
-  // No production atomic ledger is verified yet. Block all starts before external calls.
-  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');
+  // V2 adapter is offline only. Owner-only authorization, runtime replay boundary and
+  // provider create contract are unproven. Block all starts before external calls.
+  if (c.mode === 'start') throw new Error('BLOCKED: productie-dispatch geblokkeerd. Owner-only autorisatie, runtime-replaygrens en providercontract zijn niet bewezen. Gebruik status/off.');
   const repository = String(c.repository || '').trim().toLowerCase();
   if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')
     throw new Error('Vul owner/repository in.');
@@ -392,7 +393,7 @@ for (const [a,b] of [['Lees CAS fixture','Bereid CAS proef'],['Bereid CAS proef'
   ['Herlees CAS fixture','CAS bewijs']]) link(a,b);
 link('Actie aan', 'Uitgeschakeld', 1);
 code('Dispatch geblokkeerd', function () {
-  throw new Error('BLOCKED: geen geverifieerde duurzame dispatchclaim.');
+  throw new Error('BLOCKED: geen geverifieerde productie-dispatch. Owner-only autorisatie is niet bewezen. Geen POST, retry of resume.');
 }, [2200, -180]);
 link('Nieuwe taak', 'Dispatch geblokkeerd'); link('Nieuwe taak', 'Lees Cursor agent', 1);
 link('Actie aan', 'Lees basis'); 
