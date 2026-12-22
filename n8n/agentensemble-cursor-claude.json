@@ -20,7 +20,7 @@
       "typeVersion": 3.4,
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"expected_run_id\": \"\",\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
+        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"expected_run_id\": \"\",\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000,\n  \"ledger_probe_table_id\": \"\",\n  \"ledger_probe_expected_revision\": -1,\n  \"ledger_probe_expected_nonce\": \"\"\n}",
         "options": {}
       },
       "position": [
@@ -34,11 +34,234 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  // No production atomic ledger is verified yet. Block all starts before external calls.\n  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
+        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review', 'ledger_probe'].includes(c.mode)) throw new Error('Kies off, start, status, review of ledger_probe.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  if (c.mode === 'ledger_probe') {\n    if (typeof c.ledger_probe_table_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(c.ledger_probe_table_id) ||\n        !Number.isSafeInteger(c.ledger_probe_expected_revision) || c.ledger_probe_expected_revision < 0 ||\n        c.ledger_probe_expected_revision >= Number.MAX_SAFE_INTEGER ||\n        typeof c.ledger_probe_expected_nonce !== 'string' ||\n        !/^[a-zA-Z0-9_-]{1,80}$/.test(c.ledger_probe_expected_nonce))\n      throw new Error('BLOCKED: vul uitsluitend de geisoleerde CAS-fixture in.');\n    return [{json:{mode:'ledger_probe',tableId:c.ledger_probe_table_id,\n      expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce}}];\n  }\n  // No production atomic ledger is verified yet. Block all starts before external calls.\n  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
       },
       "position": [
         440,
         0
+      ]
+    },
+    {
+      "id": "6f85d7df-991f-595e-8679-63800dd289fc",
+      "name": "CAS proef",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c41425b-56ef-53d6-936e-5720e9124df2",
+              "leftValue": "={{ $json.mode === \"ledger_probe\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        660,
+        -420
+      ]
+    },
+    {
+      "id": "83555c1a-9bec-55e1-989d-e181d59d943a",
+      "name": "Lees CAS fixture",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "position": [
+        880,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "30996a21-5cdd-5c1b-838f-b03ac8bce90c",
+      "name": "Bereid CAS proef",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c = $('Controleer opdracht').first().json;\n  const items = $input.all();\n  const row = items[0]?.json;\n  if (items.length !== 1 || !row || row.scope !== 'AE_CAS_PROBE_ONLY_V1' ||\n      !Number.isSafeInteger(row.id) || row.id < 1 ||\n      row.revision !== c.expectedRevision || row.nonce !== c.expectedNonce)\n    throw new Error('BLOCKED: ontbrekende, meervoudige of gewijzigde CAS-fixture.');\n  const nonce = require('crypto').randomUUID();\n  return [{json:{id:row.id,oldRevision:row.revision,oldNonce:row.nonce,\n    newRevision:row.revision+1,newNonce:nonce}}];"
+      },
+      "position": [
+        1100,
+        -420
+      ]
+    },
+    {
+      "id": "f77d88e2-bb29-5223-a812-760f93726bf6",
+      "name": "Wacht op tweede CAS proef",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "amount": 15,
+        "unit": "seconds"
+      },
+      "position": [
+        1320,
+        -420
+      ]
+    },
+    {
+      "id": "54cc8c15-04bc-5b8b-918f-7989dbcbb6d7",
+      "name": "CAS voorwaardelijke update",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            },
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldRevision }}"
+            },
+            {
+              "keyName": "nonce",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldNonce }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "revision": "={{ $json.newRevision }}",
+            "nonce": "={{ $json.newNonce }}"
+          },
+          "schema": [
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nonce",
+              "displayName": "nonce",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "position": [
+        1540,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5497813f-1541-557f-8c21-1759eb6afcbc",
+      "name": "Controleer CAS update",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const expected = $('Bereid CAS proef').first().json;\n  const items = $input.all();\n  const row = items[0]?.json;\n  if (items.length !== 1 || !row || row.id !== expected.id ||\n      row.scope !== 'AE_CAS_PROBE_ONLY_V1' || row.revision !== expected.newRevision ||\n      row.nonce !== expected.newNonce)\n    throw new Error('BLOCKED: CAS niet eenduidig bevestigd; geen retry.');\n  return [{json:expected}];"
+      },
+      "position": [
+        1760,
+        -420
+      ]
+    },
+    {
+      "id": "e13b96f1-15d5-5de5-b598-471827264c01",
+      "name": "Herlees CAS fixture",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "position": [
+        1980,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5d461e6d-442d-5cfd-809c-70f0979e67cc",
+      "name": "CAS bewijs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const expected = $('Bereid CAS proef').first().json;\n  const items = $input.all();\n  const row = items[0]?.json;\n  if (items.length !== 1 || !row || row.id !== expected.id ||\n      row.scope !== 'AE_CAS_PROBE_ONLY_V1' || row.revision !== expected.newRevision ||\n      row.nonce !== expected.newNonce)\n    throw new Error('BLOCKED: CAS readback wijkt af; geen retry.');\n  return [{json:{status:'CAS_PROBE_CONFIRMED',revision:row.revision,nonce:row.nonce,\n    productionDispatchAuthorized:false}}];"
+      },
+      "position": [
+        2420,
+        -420
       ]
     },
     {
@@ -968,7 +1191,91 @@
       "main": [
         [
           {
+            "node": "CAS proef",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CAS proef": {
+      "main": [
+        [
+          {
+            "node": "Lees CAS fixture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Actie aan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lees CAS fixture": {
+      "main": [
+        [
+          {
+            "node": "Bereid CAS proef",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bereid CAS proef": {
+      "main": [
+        [
+          {
+            "node": "Wacht op tweede CAS proef",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wacht op tweede CAS proef": {
+      "main": [
+        [
+          {
+            "node": "CAS voorwaardelijke update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CAS voorwaardelijke update": {
+      "main": [
+        [
+          {
+            "node": "Controleer CAS update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Controleer CAS update": {
+      "main": [
+        [
+          {
+            "node": "Herlees CAS fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Herlees CAS fixture": {
+      "main": [
+        [
+          {
+            "node": "CAS bewijs",
             "type": "main",
             "index": 0
           }
