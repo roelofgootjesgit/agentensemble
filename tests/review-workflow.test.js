@@ -73,6 +73,13 @@ test("review parsing and optional triage", () => {
   assert.throws(() => run("Controleer eindhead",{...pr,head:{sha:"c".repeat(40)}},{"Maak rapport":report}));
 });
 
+test("Claude review accepts a complete JSON code fence", () => {
+  const json = JSON.stringify({verdict:"APPROVE",findings:["Scope checked"]});
+  const response = {stop_reason:"end_turn",content:[{type:"text",text:"```json\n"+json+"\n```"}]};
+  assert.equal(run("Claude oordeel",response,refs).verdict,"APPROVE");
+  assert.throws(() => run("Claude oordeel",{...response,content:[{type:"text",text:"Extra text\n"+json}]},refs));
+});
+
 test("every code node compiles and final base is pinned", () => {
   for (const n of workflow.nodes.filter(n => n.type === "n8n-nodes-base.code"))
     assert.doesNotThrow(() => new Function("$input","$", "Buffer", n.parameters.jsCode), n.name);

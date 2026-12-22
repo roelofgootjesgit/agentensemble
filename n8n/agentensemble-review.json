@@ -312,7 +312,7 @@
         0
       ],
       "parameters": {
-        "jsCode": "const a=$input.first().json;\nconst text=(a.content||[]).filter(x=>x.type===\"text\").map(x=>x.text).join(\"\\n\");\nif(a.stop_reason!==\"end_turn\"||!text) throw new Error(\"Claude-antwoord is onvolledig.\");\nlet r; try{r=JSON.parse(text);}catch{throw new Error(\"Claude gaf geen geldig JSON-oordeel.\");}\nif(![\"APPROVE\",\"REQUEST_CHANGES\",\"BLOCK\"].includes(r.verdict)||!Array.isArray(r.findings)||!r.findings.every(x=>typeof x===\"string\")) throw new Error(\"Ongeldig Claude-oordeel.\");\nreturn [{json:{verdict:r.verdict,findings:r.findings,usage:a.usage||null,needs_triage:r.verdict!==\"APPROVE\"&&$(\"Controleer instellingen\").first().json.gpt_triage===true}}];"
+        "jsCode": "const a=$input.first().json;\nconst text=(a.content||[]).filter(x=>x.type===\"text\").map(x=>x.text).join(\"\\n\");\nif(a.stop_reason!==\"end_turn\"||!text) throw new Error(\"Claude-antwoord is onvolledig.\");\nconst fenced=text.trim().match(/^```(?:json)?[ \\t]*\\r?\\n([\\s\\S]*?)\\r?\\n```$/i);\nlet r; try{r=JSON.parse(fenced?fenced[1]:text.trim());}catch{throw new Error(\"Claude gaf geen geldig JSON-oordeel.\");}\nif(![\"APPROVE\",\"REQUEST_CHANGES\",\"BLOCK\"].includes(r.verdict)||!Array.isArray(r.findings)||!r.findings.every(x=>typeof x===\"string\")) throw new Error(\"Ongeldig Claude-oordeel.\");\nreturn [{json:{verdict:r.verdict,findings:r.findings,usage:a.usage||null,needs_triage:r.verdict!==\"APPROVE\"&&$(\"Controleer instellingen\").first().json.gpt_triage===true}}];"
       }
     },
     {
