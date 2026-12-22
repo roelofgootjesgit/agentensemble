@@ -30,14 +30,15 @@ test('workflow is inactive, has unique nodes and has no embedded credentials', (
 test('off makes no API path and invalid settings fail', () => {
   assert.deepEqual(run('Controleer opdracht', { mode: 'off' }), { mode: 'off' });
   assert.equal(workflow.connections['Actie aan'].main[1][0].node, 'Uitgeschakeld');
-  assert.throws(() => run('Controleer opdracht', { ...config, repository: 'https://evil.example' }));
-  assert.throws(() => run('Controleer opdracht', { ...config, issue_number: 0 }));
+  assert.throws(() => run('Controleer opdracht', { ...config, mode:'status', repository: 'https://evil.example' }));
+  assert.throws(() => run('Controleer opdracht', { ...config, mode:'status', issue_number: 0 }));
 });
 test('same issue has the same agent ID, different issue has another', () => {
-  const a = run('Controleer opdracht', config);
+  const statusConfig = {...config, mode:'status', expected_run_id:'run-d3bf2ff3-868d-4493-926e-6dea06bb8617'};
+  const a = run('Controleer opdracht', statusConfig);
   assert.match(a.agentId, /^bc-[a-f0-9-]{36}$/);
-  assert.equal(a.agentId, run('Controleer opdracht', { ...config, repository: config.repository.toUpperCase() }).agentId);
-  assert.notEqual(a.agentId, run('Controleer opdracht', { ...config, issue_number: 2 }).agentId);
+  assert.equal(a.agentId, run('Controleer opdracht', { ...statusConfig, repository: config.repository.toUpperCase() }).agentId);
+  assert.notEqual(a.agentId, run('Controleer opdracht', { ...statusConfig, issue_number: 2 }).agentId);
 });
 test('task includes pinned base, project instructions and full issue', () => {
   const context = {
@@ -167,7 +168,7 @@ test('status and review require the originally authorized run, not the latest', 
     assert.equal(run('Cursor run kiezen', {id:c.agentId, latestRunId:incidentRunIds[0]},
       {'Controleer opdracht':c}).runId, approvedRun);
   }
-  assert.throws(() => run('Controleer opdracht', {...config, expected_run_id:approvedRun}), /start niet opnieuw/);
+  assert.throws(() => run('Controleer opdracht', {...config, expected_run_id:approvedRun}), /BLOCKED/);
 });
 test('start response requires explicit run and agent identity; no latest fallback', () => {
   const c = {...config, agentId:incidentAgent};
@@ -221,4 +222,12 @@ test('both inventory GETs are mandatory before paid or browser handoff; no retri
     assert.equal(n.retryOnFail,undefined);
     assert.equal(n.onError,undefined);
   }
+});
+
+test('unverified production ledger blocks start before external calls; no Cursor POST node remains', () => {
+  const defaultSettings = JSON.parse(nodes.get('Instellingen').parameters.jsonOutput);
+  assert.throws(() => run('Controleer opdracht', {...defaultSettings,...config}), /BLOCKED/);
+  assert.throws(() => run('Dispatch geblokkeerd', {}), /BLOCKED/);
+  assert.equal(workflow.connections['Nieuwe taak'].main[0][0].node,'Dispatch geblokkeerd');
+  assert.equal(workflow.nodes.some(n => n.parameters.method === 'POST' && /api.cursor.com/.test(n.parameters.url || '')),false);
 });
