@@ -34,7 +34,7 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
+        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  // No production atomic ledger is verified yet. Block all starts before external calls.\n  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
       },
       "position": [
         440,
@@ -240,29 +240,6 @@
       },
       "position": [
         1760,
-        -180
-      ]
-    },
-    {
-      "id": "cd3f144a-152b-5433-9416-b70cc6f376ce",
-      "name": "Start Cursor",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.cursor.com/v1/agents",
-        "options": {
-          "timeout": 180000
-        },
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpTemplatedCustomAuth",
-        "sendBody": true,
-        "contentType": "json",
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({agentId: $json.agentId, prompt: {text: $json.prompt}, repos: [{url: 'https://github.com/' + $json.repository, startingRef: $json.baseSha}], workOnCurrentBranch: false, autoCreatePR: true}) }}"
-      },
-      "position": [
-        2200,
         -180
       ]
     },
@@ -949,6 +926,19 @@
       "parameters": {
         "jsCode": "const r=$(\"Controleer eindhead\").first().json;\nconst response=$input.first().json;\nreturn [{json:{...r,comment_url:response.html_url||null,merge_authorized:false}}];"
       }
+    },
+    {
+      "id": "4e46846f-b99e-5f61-bcc9-41fc71b816e8",
+      "name": "Dispatch geblokkeerd",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "throw new Error('BLOCKED: geen geverifieerde duurzame dispatchclaim.');"
+      },
+      "position": [
+        2420,
+        -180
+      ]
     }
   ],
   "connections": {
@@ -1007,7 +997,7 @@
       "main": [
         [
           {
-            "node": "Start Cursor",
+            "node": "Dispatch geblokkeerd",
             "type": "main",
             "index": 0
           }
@@ -1059,17 +1049,6 @@
         [
           {
             "node": "Nieuwe taak",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Start Cursor": {
-      "main": [
-        [
-          {
-            "node": "Cursor run kiezen",
             "type": "main",
             "index": 0
           }
