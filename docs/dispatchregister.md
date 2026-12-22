@@ -14,8 +14,8 @@ QuantMetrics en het N6-incident blijven geblokkeerd.
   achtergelaten incomplete claim. Geen uitgaande verbindingen.
 - De gegenereerde gecombineerde workflow weigert mode=start vóór externe aanroepen;
   de Cursor-POST-node is verwijderd. Off/status/review behouden hun bestaande gedrag.
-- De lokale adapter is uitsluitend een testreferentie. n8n Cloud heeft in deze
-  wijziging geen bewezen persistente opslag of atomische claimadapter.
+- De lokale adapter is uitsluitend een testreferentie. n8n Cloud heeft een native Data Table kandidaat en proefroute; atomische
+  claimsemantiek is nog niet live bewezen.
 - Geen live import, credentialwijziging, paid run of wijziging aan bestaande workflows.
   De eerdere live workflow is daarom niet technisch door deze PR geblokkeerd: niet starten.
 
@@ -44,32 +44,66 @@ QuantMetrics en het N6-incident blijven geblokkeerd.
 6. Reconcile initiële/finale volledige Cursor-runlijst zoals bestaande PR #9. Bij extra
    run, onbekende status of incompleet bewijs blijft incidentstop actief.
 
-## Productieadapter: ontwerpkeuze ter review, nog niet goedgekeurd
+## Productieadapter: private n8n Data Table (kandidaat)
 
-Gebruik eerst bestaande GitHub-opslag, geen nieuwe service/database. Onderzoek een
-create-only Git-ref in de bestaande AgentEnsemble-repo, bijvoorbeeld een unieke tag
-`refs/tags/agentensemble-dispatch/v1/issue-<id>` verwijzend naar een immutable commit
-met minimale claimmetadata. GitHub [Create a reference](https://docs.github.com/en/rest/git/refs#create-a-reference)
-documenteert 201/409/422; uitsluitend een bevestigde nieuwe creatie van de bedoelde
-ref én commit mag doorgang geven. Een GET achteraf mag geen toestemming voor een
-POST herstellen. Geen force-update of delete. De nieuw te bouwen adapter mag geen
-credentialverbreding vereisen zonder afzonderlijke owner-toestemming.
+De bestaande AgentEnsemble-repo is openbaar. Geen productieclaims, budgetgegevens of
+private taakmetadata daarin bewaren. Gebruik een singleton-rij in een private n8n Data
+Table binnen het bestaande project, zonder extra server en zonder wijzigingen aan
+ChatGPT OAuth. GitHub blijft uitsluitend voor code en geanonimiseerd testbewijs.
 
-Openstaande harde acceptatiecriteria vóór activering:
-- Bewijs atomische create-only semantiek onder gelijktijdige requests op de echte
-  opslag, persistentie en een niet-herbruikbaar slot bij timeout/crash. Verifieer
-  bescherming tegen wijziging/verwijdering van claims en geen GitHub/Cursor/webhook
-  neveneffecten van registerrefs; geen test op betaalde dispatch.
-- Bewijs accountbrede exclusiviteit en budgetreservering ook voor twee verschillende
-  issues, betrouwbare evidencebronnen, provider-followupinstellingen en recovery.
-  De lokale fixture is per issue, geen accountbrede lock en geen live budgetmonitor.
-- Integreer en test adapter, exact-eenmalige POST en duurzame run-ID-registratie in
-  generator/export, inclusief concurrentie, rollback, onbekende uitkomst, status-only
-  en no-auto-retry. Geen automatische start via herstart/resume of node retry.
-- Onafhankelijke review van exacte head, owner-merge, aparte owner-toestemming voor
-  live import en kleine niet-QuantMetrics pilot na verified budget. Pas dan een
-  eventuele productie-startpoort openen.
+De n8n [Data Table row operations](https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.datatable/rows/)
+ondersteunen conditionele update. Dit is nog geen bewijs van atomische compare-and-swap
+(CAS) in de werkelijke Cloud-runtime. Gebruik nooit get+insert of upsert als exclusief
+slot. Alleen AND-filters op de ene bekende rij, namespace, revision en nonce; voor
+productie ook de gelezen stateJson. Geen force, delete of reset van een echte claim.
+
+`scripts/dispatch-ledger-state.js` plant één simultane claim en accountbrede WIP-
+reservering in één rijmutatie. Bij een eerdere claim stopt elke nieuwe taak, ook
+een ander issue. De exacte eerste providerrespons kan in een volgende CAS worden
+vastgelegd. Er is bewust geen automatische vrijgave/settlement. Dit is nog een
+offline contract, niet gekoppeld aan een Cursor-POST; evidencebron, settlement,
+provider-followups en herstel blijven open. Productie-rij: scope
+`AE_DISPATCH_LEDGER_V1`, revision (number), nonce (string), stateJson (string);
+beginstaat schema 1, activeKey null, claims []. Alleen private opslag.
+
+### Isolatieproef op n8n Cloud — geen Cursor/Claude/GPT
+
+De export heeft nu een aparte mode `ledger_probe` met drie native Data Table
+nodes. Op 22 december 2026 heeft de live MCP-schema-validator de drie configuraties
+goedgekeurd. Dit is schema-validatie, geen bewijs dat een rij echt is veranderd.
+Startmodus blijft geblokkeerd en de export bevat geen Cursor-POST-node.
+
+Na onafhankelijke review en eigenaarstoestemming (geen live import in deze PR):
+
+1. Reserveer de bestaande private n8n-projectomgeving. Maak alleen een geïsoleerde
+   fixture-table `AE_CAS_PROBE_ONLY` met custom kolommen scope (string),
+   revision (number), nonce (string). Voeg precies één fictieve rij toe:
+   scope=AE_CAS_PROBE_ONLY_V1, revision=0, nonce=seed. Geen echte taak- of budgetdata.
+2. Gebruik de beoordeelde export zonder de oude live workflow te overschrijven totdat
+   de owner die specifieke wijziging goedkeurt. Geen nieuwe productie-workflow;
+   test de geïsoleerde route in een gecontroleerde draft. Stel mode=ledger_probe,
+   table-ID van uitsluitend de fixture, expected_revision=0, expected_nonce=seed in.
+3. Start twee handmatige **fixture-only** uitvoeringen met dezelfde snapshot,
+   binnen de 15-seconden-wachtstap, zodat beide voorbereidingen zijn voltooid vóór
+   de eerste update. Controleer beide execution logs, exacte IDs, tijdstippen, de
+   uitkomst per update, en de finale rij. Verwacht ten hoogste één bevestigde
+   update met revision=1 en diens eigen nonce; de verliezer moet STOP of een
+   onzekere uitkomst opleveren. Geen heruitvoering van een node of automatische retry.
+   De workflow logt alleen fictieve nonce en revisie; geen model- of GitHub-node
+   is bereikbaar vanaf deze testtak. Dit gebruikt wel n8n-uitvoeringsquota.
+4. Herhaal alleen als afzonderlijke vooraf afgesproken fixtureproef met een nieuwe
+   fixture en echte overlap. Bevestig dat stale snapshots niet kunnen overschrijven,
+   nooit beide winners bestaan, en dat de rij duurzaam blijft. Als de echte update
+   geen eenduidige rij teruggeeft of concurrency niet bewezen is: STOP, geen dispatch.
+5. Zet na de proef mode=off. Leg bewijs en eventuele beperkingen in issue #6 vast.
+   Geen productie-claim op basis van een proefuitkomst.
+
+Open vóór activering: betrouwbare evidence, beschermde singleton, productie-CAS
+integratie plus exact één POST en duurzame run-ID-registratie, geen resume/retry
+van de POST-node, settlement/recovery, accountbrede provider- en budgetgates,
+onafhankelijke review en afzonderlijke live toestemming en pilot. QuantMetrics
+blijft gepauzeerd. Geen provider-hardcap claimen.
 
 De read-only AgentEnsemble Cloud-plugin heeft sinds 22 december 2026 alleen
-`workflow:read` en `execution:read`; geen schrijf- of execute-scope. Die toegang
-blijft ongewijzigd. [Live bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7945824041).
+`workflow:read` en `execution:read`. Die toegang blijft ongewijzigd.
+[Live bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7945824041).
