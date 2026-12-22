@@ -60,6 +60,8 @@ code('Controleer opdracht', function () {
   const c = $input.first().json;
   if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');
   if (c.mode === 'off') return [{ json: { mode: 'off' } }];
+  // No production atomic ledger is verified yet. Block all starts before external calls.
+  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');
   const repository = String(c.repository || '').trim().toLowerCase();
   if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')
     throw new Error('Vul owner/repository in.');
@@ -113,9 +115,6 @@ code('Bereid opdracht', function () {
   return [{ json: { agentId: c.agentId, repository: c.repository, baseSha: base.sha,
     issueContext: issue.title + '\n' + issue.body, prompt } }];
 }, [1760, -180]);
-const start = http('Start Cursor', 'POST', 'https://api.cursor.com/v1/agents', [1980, -180], 'cursor');
-Object.assign(start.parameters, { sendBody: true, contentType: 'json', specifyBody: 'json',
-  jsonBody: "={{ JSON.stringify({agentId: $json.agentId, prompt: {text: $json.prompt}, repos: [{url: 'https://github.com/' + $json.repository, startingRef: $json.baseSha}], workOnCurrentBranch: false, autoCreatePR: true}) }}" });
 http('Lees Cursor agent', 'GET', "={{ 'https://api.cursor.com/v1/agents/' + $('Controleer opdracht').first().json.agentId }}", [1540, 120], 'cursor');
 code('Cursor run kiezen', function () {
   const r = $input.first().json;
@@ -254,10 +253,13 @@ nodes.find(n => n.name === 'Claude oordeel').parameters.jsCode = body(function (
 });
 link('Start handmatig', 'Instellingen'); link('Instellingen', 'Controleer opdracht');
 link('Controleer opdracht', 'Actie aan'); link('Actie aan', 'Uitgeschakeld', 1);
-link('Nieuwe taak', 'Start Cursor'); link('Nieuwe taak', 'Lees Cursor agent', 1);
+code('Dispatch geblokkeerd', function () {
+  throw new Error('BLOCKED: geen geverifieerde duurzame dispatchclaim.');
+}, [2200, -180]);
+link('Nieuwe taak', 'Dispatch geblokkeerd'); link('Nieuwe taak', 'Lees Cursor agent', 1);
 link('Actie aan', 'Lees basis'); 
 for (const [a, b] of [['Lees basis', 'Lees AGENTS basis'], ['Lees AGENTS basis', 'Lees issue'],
-  ['Lees issue', 'Bereid opdracht'], ['Bereid opdracht', 'Nieuwe taak'], ['Start Cursor', 'Cursor run kiezen'],
+  ['Lees issue', 'Bereid opdracht'], ['Bereid opdracht', 'Nieuwe taak'],
   ['Lees Cursor agent', 'Cursor run kiezen'], ['Cursor run kiezen', 'Lees runlijst initieel'],
   ['Lees runlijst initieel', 'Reconcile initieel'], ['Reconcile initieel', 'Lees Cursor run'],
   ['Lees Cursor run', 'Cursor status'], ['Cursor status', 'Nog wachten'], ['Nog wachten', 'Wacht 20 seconden'],
@@ -279,7 +281,6 @@ link('Publiceren', 'Plaats commentaar'); link('Publiceren', 'Resultaat', 1);
 for (const node of nodes) {
   if (node.position[0] >= 2200) node.position[0] += 220;
 }
-start.position = [2200, -180];
 nodes.find(n => n.name === 'Lees Cursor agent').position = [2200, 120];
 const positions = {
   'Lees runlijst initieel': [2640, 0], 'Reconcile initieel': [2860, 0],
