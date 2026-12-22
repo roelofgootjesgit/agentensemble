@@ -144,3 +144,102 @@ blijft gepauzeerd. Geen provider-hardcap claimen.
 De read-only AgentEnsemble Cloud-plugin heeft sinds 22 december 2026 alleen
 `workflow:read` en `execution:read`. Die toegang blijft ongewijzigd.
 [Live bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7945824041).
+
+## Productieadapter V2 — ontwerp ter review (PR #14)
+
+Dit ontwerp vervangt de eerdere korte ontwerpsectie in STATUS. Geen uitvoerbare
+wijziging of productieautorisatie. De formele CAS PASS is vastgelegd in #6
+(comment 7968992499); algemene atomiciteit blijft onbewezen.
+
+### B1 — Dispatch en replay
+Gebruik immutable repository-ID en issue-ID als canonieke UUIDv5 input (vast
+namespace, versie en ondubbelzinnige serialisatie), niet repo-naam. Bewaar agentId
+in de claim; bestaande claims nooit herleiden of migreren naar een nieuwe agentId.
+Controleer ook legacy agents/inventaris; onbekende identiteit blokkeert.
+Na bevestigde claim CAS, voer een tweede CAS CLAIMED_UNKNOWN -> POST_STARTED uit
+met executionId, taskHash, unieke nonce en tijd. Exact resultaat en onafhankelijke
+readback verplicht. Alleen dezelfde verse uitvoering mag de POST bereiken.
+POST_STARTED is onherroepelijk, ook bij crash vóór POST. Geen hergebruik van
+opgeslagen output als toestemming. Generator vereist retryOnFail=false,
+onError=stopWorkflow, alwaysOutputData=false, vaste timeout 30s; geen vervolg-run
+POST endpoint. Owner mag nooit retry/execute-step/resume gebruiken voor dispatch.
+Deze regels en executionId alleen verhinderen geen directe replay van HTTP-node.
+Daarom blijft de echte POST afwezig/onbereikbaar totdat een aantoonbare
+runtimegrens ook partial execution, pinned data, retry en resume verhindert.
+Als n8n die grens niet biedt, BLOCKED; geen beroep op discipline als technische
+garantie. Provider create met dezelfde deterministische agentId en conflict 409
+is een aanvullende kandidaat, geen bewezen idempotentie of kostenbescherming.
+Verifieer providercontract en no-new-run/no-extra-charge gedrag vóór productie;
+geen opzettelijke tweede betaalde POST zonder afzonderlijk proefplan en toestemming.
+409 stopt altijd, geen vervolgactie behalve GET-reconciliatie.
+
+### B2 — Recovery en settlement
+Schema V2 bewaart permanent verbruikte immutable keys, afzonderlijke activeKey
+en reservering. CLAIMED_UNKNOWN (nog geen POST_STARTED) kan na bevestigde
+afwezigheid van dispatch, complete inventaris en ownerbesluit via CAS naar
+RELEASED_NO_RUN. POST_STARTED kan naar RUN_RECORDED bij exacte eerste respons,
+of RUN_RECORDED_RECONCILED bij onafhankelijk geverifieerde unieke agent/run,
+passende claimtijd, identiteit en taakcontext, volledige inventaris zonder
+extra/unknown runs. Reconciled receipt is expliciet geen originele respons.
+GET is read-only bij provider; lokale receipt/settlement CAS mag na aparte
+ownerautorisatie. POST_STARTED -> RELEASED_NO_RUN alleen met positief bewijs
+dat provider geen create heeft verwerkt én geen pending verwerking mogelijk is,
+complete inventaris, 404 en ownerbesluit. 404 of tijdsvenster alleen onvoldoende;
+bij ontbrekend providerbewijs blijft WIP bezet. Geen handmatige tabelreset.
+Terminale bekende run + volledige inventaris + gereconcilieerde kosten +
+ownerbesluit -> SETTLED; behoud key en agentId, verwijder alleen actieve WIP
+en reservering, boek werkelijke kosten. Onbekende kosten blokkeren vrijgave.
+Alle overgangen vijf CAS-filters en exact resultaat/readback. Migratie alleen
+offline gevalideerd, verliesloze keys, onbekende schema's blokkeren.
+Voorlopige conservatieve ontwerpgrens: maximaal 64 historische keys en 65536
+UTF-8 bytes stateJson, inclusief geplande mutatie; beide grenzen fail-closed.
+Dit is geen bewezen Cloud-capaciteit. Fixtureproef met maximale representatieve
+payload en grensgevallen vereist; verlaag grens bij onvoldoende bewijs.
+Geen pruning of reset om ruimte te maken.
+
+### B3 — Evidencebronnen
+| Evidence | Bron en controle | Max leeftijd / aard |
+|---|---|---|
+| Repo/issue IDs, base, promptdigest | GitHub GET, open issue, canonical digest van exacte taak en base | 5 min, machine |
+| Owner approval | Afzonderlijke private owner-only n8n handmatige trigger met exacte taskHash, budgetreservering, eenmalige approval-ID en vervaltijd; verifieer toegangsrechten en bind aan uitvoering | 5 min, expliciete menselijke autorisatie; GitHub-comment niet geldig |
+| Providerinventaris | GET agents en volledige runs, pagination volledig of stop, geen unknown/active/legacy conflict | 5 min, machine |
+| Incidentstatus | Actieve issue/incidentregister plus expliciet ownerbesluit; onopgelost incident blokkeert | 5 min, gemengd |
+| Runtime | Werkelijke builder/reviewer runtime-probe tegen doelprojectcontract, geen promptclaim | 5 min, machine; ontbrekend blokkeert |
+| Budget/on-demand | Owner-only actuele provider usage/billing en instellingen, met tijdstip en bestaande reserveringen | 5 min, menselijke attestatie tenzij rechtstreeks verifieerbaar |
+| Ledger | Private singleton GET en exacte CAS/readback, scope/id vast, geen productiegegevens in publieke repo | Direct, machine |
+
+Owner-only trigger is kandidaat: als integraties dezelfde trigger of invoer
+kunnen schrijven of identiteit niet betrouwbaar is vast te stellen, BLOCKED.
+Geen vertrouwen in GitHub-auteursnaam. Bewaar approval digest en bronmetadata
+privaat. estimatedMaxCents is een conservatieve reservering op basis van
+geverifieerde providerprijzen, toegestane model/runtime en aantoonbare
+kostenbovengrens; als geen verdedigbare bovengrens bestaat, geen betaalde start.
+Handmatige schatting is geen hardcap. Budget EUR150 per kalendermaand Amsterdam,
+on-demand uit; bestaande verplichtingen meetellen. Settlement gebruikt actuele
+provider usage/billing per run of aantoonbaar toerekenbare delta zonder andere
+runs; onduidelijke toerekening blokkeert.
+
+### B4 — Acceptatie en bewijs
+Offline fixtures: claimrace, stale snapshot, verkeerde scope, ontbrekende/dubbele
+readback, POST_STARTED CAS race, crash vóór/na POST, replay/partial/pinned/resume,
+node-instellingen, afwezigheid vervolg-run endpoint, 409 stop zonder vervolg,
+providercontract onbekend -> blokkade, beide recoverypaden en negatieve 404-only
+case, extra/unknown runs, bronverificatie en verval per gate, spoofed GitHub
+approval, budgetdrift, settlement, verliesloze migratie, immutable agentId bij
+rename, 64-key/65536-byte grens en overschrijding. Generator/tests/export samen.
+Geen live duplicate POST als test zonder aparte autorisatie.
+Live fixtureproef op productieformaat afzonderlijk preregistreren; echte
+runtimegrens en providerbewijs vereist vóór live dispatch. Exact-head
+onafhankelijke code-review en afzonderlijke owner-pilotautorisatie verplicht.
+
+### N4 — Provenance CAS PASS
+De uitgevoerde draft is niet byte-identiek aan de export. Bekende afwijkingen:
+drie Data Table-nodes vaste fixtureselectie in plaats van dynamische ID,
+handmatig herstelde revision/nonce/stateJson mapping, editor-schema metadata
+en weggelaten expliciete default resource/eq/id-velden; fixture-instellingen,
+mode en vuurtijd gewijzigd voor proef. UI Equals/id bevestigd door uitvoerder,
+execution logs en classifier rechtstreeks door GPT gecontroleerd. Volledige
+gesaniteerde parameterdiff van de daadwerkelijk uitgevoerde workflowversie
+tegen mergecommit nog vastleggen; huidige draft alleen is geen historisch bewijs.
+PASS geldt uitsluitend voor de uitgevoerde configuratie. Geen productiepromotie
+zolang provenance en aanvullende gates ontbreken.
