@@ -231,3 +231,39 @@ test('unverified production ledger blocks start before external calls; no Cursor
   assert.equal(workflow.connections['Nieuwe taak'].main[0][0].node,'Dispatch geblokkeerd');
   assert.equal(workflow.nodes.some(n => n.parameters.method === 'POST' && /api.cursor.com/.test(n.parameters.url || '')),false);
 });
+
+test('native private Data Table CAS probe is isolated from GitHub/model/dispatch paths', () => {
+  const settings = {mode:'ledger_probe',ledger_probe_table_id:'fixtureTable123',
+    ledger_probe_expected_revision:0,ledger_probe_expected_nonce:'seed'};
+  const c = run('Controleer opdracht', settings);
+  assert.deepEqual(c,{mode:'ledger_probe',tableId:'fixtureTable123',expectedRevision:0,expectedNonce:'seed'});
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_expected_revision:-1}),/BLOCKED/);
+  const scope = 'AE_CAS_PROBE_ONLY_V1';
+  const row = {scope,id:1,revision:0,nonce:'seed'};
+  const ctx = {'Controleer opdracht':c};
+  const proposed = run('Bereid CAS proef',row,ctx);
+  assert.equal(proposed.newRevision,1);
+  assert.notEqual(proposed.newNonce,'seed');
+  for(const bad of [{},{...row,scope:'PRODUCTION'},{...row,revision:1},{...row,nonce:'other'},[row,row]])
+    assert.throws(()=>run('Bereid CAS proef',bad,ctx),/BLOCKED/);
+  const n=nodes.get('CAS voorwaardelijke update');
+  assert.equal(n.parameters.operation,'update');
+  assert.equal(n.parameters.matchType,'allConditions');
+  assert.deepEqual(n.parameters.filters.conditions.map(x=>x.keyName),['scope','id','revision','nonce']);
+  assert.equal(n.retryOnFail,undefined);
+  assert.equal(n.alwaysOutputData,true);
+  const receipt={...row,revision:1,nonce:proposed.newNonce};
+  const pctx={'Bereid CAS proef':proposed};
+  for(const bad of [{},{...receipt,nonce:'lost'},{...receipt,id:2},[receipt,receipt]])
+    for(const name of ['Controleer CAS update','CAS bewijs'])
+      assert.throws(()=>run(name,bad,pctx),/BLOCKED/);
+  assert.deepEqual(run('Controleer CAS update',receipt,pctx),proposed);
+  assert.equal(run('CAS bewijs',receipt,pctx).productionDispatchAuthorized,false);
+  const walk=(name,seen=new Set())=>{ if(seen.has(name))return seen;seen.add(name);
+    for(const out of workflow.connections[name]?.main||[]) for(const e of out) walk(e.node,seen);return seen; };
+  const branch=workflow.connections['CAS proef'].main[0][0].node;
+  assert.deepEqual([...walk(branch)],['Lees CAS fixture','Bereid CAS proef','Wacht op tweede CAS proef','CAS voorwaardelijke update',
+    'Controleer CAS update','Herlees CAS fixture','CAS bewijs']);
+  assert.equal(workflow.connections['CAS proef'].main[1][0].node,'Actie aan');
+  assert.equal(workflow.connections['CAS bewijs'],undefined);
+});
