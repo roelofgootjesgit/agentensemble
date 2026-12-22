@@ -20,7 +20,7 @@
       "typeVersion": 3.4,
       "parameters": {
         "mode": "raw",
-        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"expected_run_id\": \"\",\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000\n}",
+        "jsonOutput": "{\n  \"mode\": \"off\",\n  \"repository\": \"\",\n  \"issue_number\": 0,\n  \"expected_run_id\": \"\",\n  \"review_enabled\": false,\n  \"publish_comment\": false,\n  \"claude_model\": \"claude-sonnet-4-6\",\n  \"max_diff_chars\": 80000,\n  \"max_output_tokens\": 2000,\n  \"ledger_probe_table_id\": \"\",\n  \"ledger_probe_expected_revision\": -1,\n  \"ledger_probe_expected_nonce\": \"\",\n  \"ledger_probe_expected_state_json\": \"\",\n  \"ledger_probe_fire_at\": \"\"\n}",
         "options": {}
       },
       "position": [
@@ -34,11 +34,261 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "parameters": {
-        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review'].includes(c.mode)) throw new Error('Kies off, start, status of review.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
+        "jsCode": "const c = $input.first().json;\n  if (!['off', 'start', 'status', 'review', 'ledger_probe'].includes(c.mode)) throw new Error('Kies off, start, status, review of ledger_probe.');\n  if (c.mode === 'off') return [{ json: { mode: 'off' } }];\n  if (c.mode === 'ledger_probe') {\n    if (typeof c.ledger_probe_table_id !== 'string' || !/^[a-zA-Z0-9_-]{1,128}$/.test(c.ledger_probe_table_id) ||\n        !Number.isSafeInteger(c.ledger_probe_expected_revision) || c.ledger_probe_expected_revision < 0 ||\n        c.ledger_probe_expected_revision >= Number.MAX_SAFE_INTEGER ||\n        typeof c.ledger_probe_expected_nonce !== 'string' ||\n        !/^[a-zA-Z0-9_-]{1,80}$/.test(c.ledger_probe_expected_nonce) ||\n        typeof c.ledger_probe_expected_state_json !== 'string' || !c.ledger_probe_expected_state_json)\n      throw new Error('BLOCKED: vul uitsluitend de geisoleerde CAS-fixture in.');\n    try { JSON.parse(c.ledger_probe_expected_state_json); }\n    catch { throw new Error('BLOCKED: CAS-fixture stateJson is ongeldig.'); }\n    const fireAt = c.ledger_probe_fire_at;\n    if (typeof fireAt !== 'string' || !fireAt.trim())\n      throw new Error('BLOCKED: gedeelde UTC-vuurtijd ontbreekt.');\n    if (!/^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d{1,3})?Z$/.test(fireAt) || !Number.isFinite(Date.parse(fireAt)))\n      throw new Error('BLOCKED: gedeelde UTC-vuurtijd is ongeldig.');\n    const fireIso = new Date(Date.parse(fireAt)).toISOString();\n    const fireNorm = fireAt.includes('.') ? fireAt : fireAt.replace(/Z$/, '.000Z');\n    if (fireIso !== fireNorm) throw new Error('BLOCKED: gedeelde UTC-vuurtijd is ongeldig.');\n    if (Date.parse(fireAt) <= Date.now()) throw new Error('BLOCKED: gedeelde UTC-vuurtijd is verlopen.');\n    return [{json:{mode:'ledger_probe',tableId:c.ledger_probe_table_id,\n      expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce,\n      expectedStateJson:c.ledger_probe_expected_state_json,fireAt}}];\n  }\n  // No production atomic ledger is verified yet. Block all starts before external calls.\n  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');\n  const repository = String(c.repository || '').trim().toLowerCase();\n  if (!/^[a-z0-9-]+\\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')\n    throw new Error('Vul owner/repository in.');\n  if (!Number.isSafeInteger(c.issue_number) || c.issue_number < 1) throw new Error('Vul een geldig issuenummer in.');\n  if (c.mode !== 'start' && (typeof c.expected_run_id !== 'string' ||\n      !/^run-[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(c.expected_run_id)))\n    throw new Error('Vul de oorspronkelijk geautoriseerde expected_run_id in; kies nooit automatisch de laatste run.');\n  if (c.mode === 'start' && c.expected_run_id)\n    throw new Error('Bestaande run-ID: gebruik status, start niet opnieuw.');\n  if ((c.mode === 'start' || c.mode === 'review') && c.review_enabled === true && !String(c.claude_model || '').trim())\n    throw new Error('Kies een Claude-model.');\n  if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||\n      !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)\n    throw new Error('Controleer de reviewlimieten.');\n  const crypto = require('crypto');\n  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');\n  const hash = crypto.createHash('sha1').update(ns)\n    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();\n  hash[6] = (hash[6] & 15) | 80;\n  hash[8] = (hash[8] & 63) | 128;\n  const h = hash.subarray(0, 16).toString('hex');\n  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');\n  return [{ json: { ...c, repository, agentId } }];"
       },
       "position": [
         440,
         0
+      ]
+    },
+    {
+      "id": "6f85d7df-991f-595e-8679-63800dd289fc",
+      "name": "CAS proef",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "4c41425b-56ef-53d6-936e-5720e9124df2",
+              "leftValue": "={{ $json.mode === \"ledger_probe\" }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "position": [
+        660,
+        -420
+      ]
+    },
+    {
+      "id": "83555c1a-9bec-55e1-989d-e181d59d943a",
+      "name": "Lees CAS fixture",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "position": [
+        880,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "30996a21-5cdd-5c1b-838f-b03ac8bce90c",
+      "name": "Bereid CAS proef",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const c = $('Controleer opdracht').first().json;\n  const items = $input.all();\n  const row = items[0]?.json;\n  if (items.length !== 1 || !row || row.scope !== 'AE_CAS_PROBE_ONLY_V1' ||\n      row.scope === 'AE_DISPATCH_LEDGER_V1' ||\n      !Number.isSafeInteger(row.id) || row.id < 1 ||\n      row.revision !== c.expectedRevision || row.nonce !== c.expectedNonce ||\n      row.stateJson !== c.expectedStateJson)\n    throw new Error('BLOCKED: ontbrekende, meervoudige of gewijzigde CAS-fixture.');\n  if (typeof $execution?.id !== 'string' || !$execution.id)\n    throw new Error('BLOCKED: ontbrekende execution identity.');\n  if (typeof c.fireAt !== 'string' || Date.parse(c.fireAt) <= Date.now())\n    throw new Error('BLOCKED: gedeelde UTC-vuurtijd ontbreekt of is verlopen.');\n  const nonce = require('crypto').randomUUID();\n  const newStateJson = JSON.stringify({schema:1,activeKey:null,claims:[],probe:nonce});\n  return [{json:{id:row.id,scope:row.scope,executionId:$execution.id,fireAt:c.fireAt,\n    oldRevision:row.revision,oldNonce:row.nonce,oldStateJson:row.stateJson,\n    expected:{id:row.id,scope:row.scope,revision:row.revision,nonce:row.nonce,stateJson:row.stateJson},\n    newRevision:row.revision+1,newNonce:nonce,newStateJson}}];"
+      },
+      "position": [
+        1100,
+        -420
+      ]
+    },
+    {
+      "id": "78128bf6-4d87-52df-8512-0604d223aac9",
+      "name": "Wacht tot gedeelde CAS vuurtijd",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "parameters": {
+        "resume": "specificTime",
+        "dateTime": "={{ $('Controleer opdracht').first().json.fireAt }}"
+      },
+      "position": [
+        1320,
+        -420
+      ]
+    },
+    {
+      "id": "61ba2927-0b60-547a-a175-aedbb0eb645c",
+      "name": "Markeer CAS update start",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const prepared = $('Bereid CAS proef').first().json;\n  const fireAtMs = Date.parse(prepared.fireAt);\n  if (!Number.isFinite(fireAtMs) || Date.now() < fireAtMs)\n    throw new Error('BLOCKED: CAS-update startte voor de gedeelde vuurtijd.');\n  return [{json:{...prepared, reachedConditionalUpdate:true, updateStartedAt:new Date().toISOString()}}];"
+      },
+      "position": [
+        1540,
+        -420
+      ]
+    },
+    {
+      "id": "54cc8c15-04bc-5b8b-918f-7989dbcbb6d7",
+      "name": "CAS voorwaardelijke update",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "update",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            },
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.id }}"
+            },
+            {
+              "keyName": "revision",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldRevision }}"
+            },
+            {
+              "keyName": "nonce",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldNonce }}"
+            },
+            {
+              "keyName": "stateJson",
+              "condition": "eq",
+              "keyValue": "={{ $json.oldStateJson }}"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "revision": "={{ $json.newRevision }}",
+            "nonce": "={{ $json.newNonce }}",
+            "stateJson": "={{ $json.newStateJson }}"
+          },
+          "schema": [
+            {
+              "id": "revision",
+              "displayName": "revision",
+              "type": "number",
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "nonce",
+              "displayName": "nonce",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stateJson",
+              "displayName": "stateJson",
+              "type": "string",
+              "display": true,
+              "defaultMatch": false,
+              "canBeUsedToMatch": true
+            }
+          ],
+          "matchingColumns": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "position": [
+        1760,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "ac7c9b03-6d59-5395-b77c-f9e666aaa029",
+      "name": "Leg CAS update vast",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const started = $('Markeer CAS update start').first().json;\n  const items = $input.all().map(item => item.json);\n  return [{json:{...started, updateEndedAt:new Date().toISOString(), updateRows:items}}];"
+      },
+      "position": [
+        1980,
+        -420
+      ]
+    },
+    {
+      "id": "e13b96f1-15d5-5de5-b598-471827264c01",
+      "name": "Herlees CAS fixture",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1,
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Controleer opdracht').first().json.tableId }}"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "scope",
+              "condition": "eq",
+              "keyValue": "AE_CAS_PROBE_ONLY_V1"
+            }
+          ]
+        },
+        "returnAll": true
+      },
+      "position": [
+        2420,
+        -420
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "id": "5d461e6d-442d-5cfd-809c-70f0979e67cc",
+      "name": "CAS bewijs",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "const started = $('Leg CAS update vast').first().json;\n  const expected = {\n    id:started.id, scope:started.scope, revision:started.oldRevision, nonce:started.oldNonce,\n    stateJson:started.oldStateJson, newRevision:started.newRevision, newNonce:started.newNonce,\n    newStateJson:started.newStateJson,\n  };\n  const readbackRows = $input.all().map(item => item.json);\n  const updateRows = Array.isArray(started.updateRows) ? started.updateRows : [];\n  const one = rows => Array.isArray(rows) && rows.length === 1 ? rows[0] : null;\n  const matches = row => !!row && row.id === expected.id && row.scope === 'AE_CAS_PROBE_ONLY_V1' &&\n    row.revision === expected.newRevision && row.nonce === expected.newNonce &&\n    row.stateJson === expected.newStateJson;\n  const emptyUpdate = updateRows.length === 0 || (updateRows.length === 1 && updateRows[0] &&\n    updateRows[0].id === undefined && updateRows[0].revision === undefined &&\n    updateRows[0].nonce === undefined && updateRows[0].stateJson === undefined);\n  const evidence = {\n    executionId:started.executionId, fireAt:started.fireAt, reachedConditionalUpdate:true,\n    initial:{id:started.id,scope:started.scope,revision:started.oldRevision,nonce:started.oldNonce,stateJson:started.oldStateJson},\n    expected:{id:started.id,scope:started.scope,revision:started.oldRevision,nonce:started.oldNonce,stateJson:started.oldStateJson},\n    replacement:{revision:started.newRevision,nonce:started.newNonce,stateJson:started.newStateJson},\n    updateStartedAt:started.updateStartedAt, updateEndedAt:started.updateEndedAt,\n    updateRows, readbackRows, productionDispatchAuthorized:false, atomicityGuarantee:false,\n  };\n  const updated = one(updateRows);\n  const readback = one(readbackRows);\n  if (matches(updated)) {\n    if (!readback) throw new Error('BLOCKED: onafhankelijke CAS-readback ontbreekt; geen retry.');\n    if (!matches(readback) || updated.revision !== readback.revision ||\n        updated.nonce !== readback.nonce || updated.stateJson !== readback.stateJson)\n      throw new Error('BLOCKED: CAS readback wijkt af; geen retry.');\n    return [{json:{...evidence, status:'CAS_PROBE_CONFIRMED', outcome:'CAS_PROBE_CONFIRMED',\n      revision:readback.revision, nonce:readback.nonce, stateJson:readback.stateJson}}];\n  }\n  if (!emptyUpdate && updateRows.length !== 1)\n    throw new Error('BLOCKED: CAS-update resultaat is ambigu; geen retry.');\n  if (!readback || readback.scope !== 'AE_CAS_PROBE_ONLY_V1' || readback.id !== expected.id)\n    throw new Error('BLOCKED: onafhankelijke CAS-readback ontbreekt of is ambigu; geen retry.');\n  if (matches(readback))\n    throw new Error('BLOCKED: update en onafhankelijke readback zijn tegenstrijdig; geen retry.');\n  return [{json:{...evidence, status:'CAS_PROBE_CONDITIONAL_MISMATCH',\n    outcome:'CAS_PROBE_CONDITIONAL_MISMATCH'}}];"
+      },
+      "position": [
+        2640,
+        -420
       ]
     },
     {
@@ -240,29 +490,6 @@
       },
       "position": [
         1760,
-        -180
-      ]
-    },
-    {
-      "id": "cd3f144a-152b-5433-9416-b70cc6f376ce",
-      "name": "Start Cursor",
-      "type": "n8n-nodes-base.httpRequest",
-      "typeVersion": 4.4,
-      "parameters": {
-        "method": "POST",
-        "url": "https://api.cursor.com/v1/agents",
-        "options": {
-          "timeout": 180000
-        },
-        "authentication": "genericCredentialType",
-        "genericAuthType": "httpTemplatedCustomAuth",
-        "sendBody": true,
-        "contentType": "json",
-        "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({agentId: $json.agentId, prompt: {text: $json.prompt}, repos: [{url: 'https://github.com/' + $json.repository, startingRef: $json.baseSha}], workOnCurrentBranch: false, autoCreatePR: true}) }}"
-      },
-      "position": [
-        2200,
         -180
       ]
     },
@@ -949,6 +1176,19 @@
       "parameters": {
         "jsCode": "const r=$(\"Controleer eindhead\").first().json;\nconst response=$input.first().json;\nreturn [{json:{...r,comment_url:response.html_url||null,merge_authorized:false}}];"
       }
+    },
+    {
+      "id": "4e46846f-b99e-5f61-bcc9-41fc71b816e8",
+      "name": "Dispatch geblokkeerd",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "parameters": {
+        "jsCode": "throw new Error('BLOCKED: geen geverifieerde duurzame dispatchclaim.');"
+      },
+      "position": [
+        2420,
+        -180
+      ]
     }
   ],
   "connections": {
@@ -978,7 +1218,102 @@
       "main": [
         [
           {
+            "node": "CAS proef",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CAS proef": {
+      "main": [
+        [
+          {
+            "node": "Lees CAS fixture",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Actie aan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Lees CAS fixture": {
+      "main": [
+        [
+          {
+            "node": "Bereid CAS proef",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Bereid CAS proef": {
+      "main": [
+        [
+          {
+            "node": "Wacht tot gedeelde CAS vuurtijd",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wacht tot gedeelde CAS vuurtijd": {
+      "main": [
+        [
+          {
+            "node": "Markeer CAS update start",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Markeer CAS update start": {
+      "main": [
+        [
+          {
+            "node": "CAS voorwaardelijke update",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "CAS voorwaardelijke update": {
+      "main": [
+        [
+          {
+            "node": "Leg CAS update vast",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leg CAS update vast": {
+      "main": [
+        [
+          {
+            "node": "Herlees CAS fixture",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Herlees CAS fixture": {
+      "main": [
+        [
+          {
+            "node": "CAS bewijs",
             "type": "main",
             "index": 0
           }
@@ -1007,7 +1342,7 @@
       "main": [
         [
           {
-            "node": "Start Cursor",
+            "node": "Dispatch geblokkeerd",
             "type": "main",
             "index": 0
           }
@@ -1059,17 +1394,6 @@
         [
           {
             "node": "Nieuwe taak",
-            "type": "main",
-            "index": 0
-          }
-        ]
-      ]
-    },
-    "Start Cursor": {
-      "main": [
-        [
-          {
-            "node": "Cursor run kiezen",
             "type": "main",
             "index": 0
           }

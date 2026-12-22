@@ -38,12 +38,13 @@ Credentials horen uitsluitend in n8n. Controleer bij Custom Auth dat alleen de b
 
 ## Draaien
 
-Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat roelofgootjesgit/goldbump en 1. De standaardwaarde van mode is off. De eigenaar zet mode alleen voor een bedoelde uitvoering op start.
+Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat roelofgootjesgit/goldbump en 1. De standaardwaarde van mode is off. **Start is in de dispatchregister-conceptversie geblokkeerd:** de productieadapter voor een atomische claim is nog niet gevalideerd. Zie [dispatchregister](dispatchregister.md).
 
 | mode | Gedrag |
 | --- | --- |
 | off | Geen externe aanroepen. Geschikt voor een eerste controle van de import. |
-| start | Leest main, AGENTS.md en het open issue. Start één Cursor-agent op de vastgelegde basiscommit. Cursor krijgt opdracht een branch en PR te maken. Na FINISHED wordt de gevonden PR doorgegeven voor browserreview; alleen opt-in activeert de API-review. |
+| start | BLOCKED vóór externe aanroepen in deze export; geen Cursor-POST-node. |
+| ledger_probe | Geïsoleerde fictieve Data Table-proef; geen GitHub-, Cursor- of modelnodes. Vereist gedeelde UTC-vuurtijd, stateJson en onafhankelijke readback. Geen productiestart. |
 | status | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Start geen Cursor-run of Claude-review. |
 | review | Leest de bestaande agent en de vastgelegde, oorspronkelijk geautoriseerde `expected_run_id`. Geeft de gevonden PR door voor browserreview; alleen bij expliciete `review_enabled=true` en geslaagde controles volgt een betaalde API-review. |
 
@@ -51,7 +52,7 @@ Review_enabled bepaalt of Claude wordt aangeroepen. Publish_comment bepaalt of h
 
 Start handmatig in n8n. De workflow controleert maximaal 30 keer met ongeveer 20 seconden tussenruimte. Een actieve run kan daarna doorlopen. Gebruik status met de oorspronkelijke run-ID om te kijken zonder een nieuwe run te starten. Neem die ID onmiddellijk over uit het eerste succesvolle startantwoord en bewaar hem in het taakissue; kies niet de laatste run uit de API. Een ontbrekende PR, foutstatus of gewijzigde agent stopt de automatische overdracht. Gebruik na controle zo nodig review voor de bestaande run of de losse reviewworkflow voor een bekende PR.
 
-De agent-ID wordt uit repository en issuenummer afgeleid. Een herhaalde start gebruikt dezelfde ID. Een conflict of onduidelijke netwerkfout vraagt eerst controle van de bestaande agent. De workflow herhaalt de startaanroep niet automatisch. Dit beperkt dubbele starts zolang de API de aangeleverde ID accepteert en bewaart.
+Historisch: de agent-ID wordt uit repository en issuenummer afgeleid. Een herhaalde start gebruikt dezelfde ID. Een conflict of onduidelijke netwerkfout vraagt eerst controle van de bestaande agent. De workflow herhaalt de startaanroep niet automatisch. Dit is geen duurzaam bewijs van maximaal één start; de startpoort blijft geblokkeerd.
 
 ## Runreconciliatie (offline geteste workflowversie)
 

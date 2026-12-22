@@ -7,16 +7,18 @@ const config = {
   review_enabled: true, publish_comment: true, claude_model: 'claude-sonnet-4-6',
   max_diff_chars: 80000, max_output_tokens: 2000,
 };
-function run(name, input, context = {}, index = 0) {
+function run(name, input, context = {}, index = 0, execution = { id: 'exec-fixture-1' }) {
   const get = name => {
     if (!(name in context)) throw new Error('Missing fixture ' + name);
     const item = { json: context[name] };
     return { first: () => item, all: () => [item] };
   };
   const inputItems = Array.isArray(input) ? input.map(json => ({ json })) : [{ json: input }];
-  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', 'URL', nodes.get(name).parameters.jsCode);
-  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer, undefined)[0].json;
+  const fn = new Function('$input', '$', '$runIndex', 'require', 'Buffer', 'URL', '$execution', nodes.get(name).parameters.jsCode);
+  return fn({ first: () => inputItems[0], all: () => inputItems }, get, index, require, Buffer, undefined, execution)[0].json;
 }
+const futureFireAt = () => new Date(Date.now() + 60_000).toISOString();
+const probeState = JSON.stringify({schema:1,activeKey:null,claims:[]});
 test('workflow is inactive, has unique nodes and has no embedded credentials', () => {
   assert.equal(workflow.active, false);
   assert.equal(nodes.size, workflow.nodes.length);
@@ -30,14 +32,15 @@ test('workflow is inactive, has unique nodes and has no embedded credentials', (
 test('off makes no API path and invalid settings fail', () => {
   assert.deepEqual(run('Controleer opdracht', { mode: 'off' }), { mode: 'off' });
   assert.equal(workflow.connections['Actie aan'].main[1][0].node, 'Uitgeschakeld');
-  assert.throws(() => run('Controleer opdracht', { ...config, repository: 'https://evil.example' }));
-  assert.throws(() => run('Controleer opdracht', { ...config, issue_number: 0 }));
+  assert.throws(() => run('Controleer opdracht', { ...config, mode:'status', repository: 'https://evil.example' }));
+  assert.throws(() => run('Controleer opdracht', { ...config, mode:'status', issue_number: 0 }));
 });
 test('same issue has the same agent ID, different issue has another', () => {
-  const a = run('Controleer opdracht', config);
+  const statusConfig = {...config, mode:'status', expected_run_id:'run-d3bf2ff3-868d-4493-926e-6dea06bb8617'};
+  const a = run('Controleer opdracht', statusConfig);
   assert.match(a.agentId, /^bc-[a-f0-9-]{36}$/);
-  assert.equal(a.agentId, run('Controleer opdracht', { ...config, repository: config.repository.toUpperCase() }).agentId);
-  assert.notEqual(a.agentId, run('Controleer opdracht', { ...config, issue_number: 2 }).agentId);
+  assert.equal(a.agentId, run('Controleer opdracht', { ...statusConfig, repository: config.repository.toUpperCase() }).agentId);
+  assert.notEqual(a.agentId, run('Controleer opdracht', { ...statusConfig, issue_number: 2 }).agentId);
 });
 test('task includes pinned base, project instructions and full issue', () => {
   const context = {
@@ -167,7 +170,7 @@ test('status and review require the originally authorized run, not the latest', 
     assert.equal(run('Cursor run kiezen', {id:c.agentId, latestRunId:incidentRunIds[0]},
       {'Controleer opdracht':c}).runId, approvedRun);
   }
-  assert.throws(() => run('Controleer opdracht', {...config, expected_run_id:approvedRun}), /start niet opnieuw/);
+  assert.throws(() => run('Controleer opdracht', {...config, expected_run_id:approvedRun}), /BLOCKED/);
 });
 test('start response requires explicit run and agent identity; no latest fallback', () => {
   const c = {...config, agentId:incidentAgent};
@@ -221,4 +224,70 @@ test('both inventory GETs are mandatory before paid or browser handoff; no retri
     assert.equal(n.retryOnFail,undefined);
     assert.equal(n.onError,undefined);
   }
+});
+
+test('unverified production ledger blocks start before external calls; no Cursor POST node remains', () => {
+  const defaultSettings = JSON.parse(nodes.get('Instellingen').parameters.jsonOutput);
+  assert.throws(() => run('Controleer opdracht', {...defaultSettings,...config}), /BLOCKED/);
+  assert.throws(() => run('Dispatch geblokkeerd', {}), /BLOCKED/);
+  assert.equal(workflow.connections['Nieuwe taak'].main[0][0].node,'Dispatch geblokkeerd');
+  assert.equal(workflow.nodes.some(n => n.parameters.method === 'POST' && /api.cursor.com/.test(n.parameters.url || '')),false);
+});
+
+test('native private Data Table CAS probe is isolated from GitHub/model/dispatch paths', () => {
+  const fireAt = futureFireAt();
+  const settings = {mode:'ledger_probe',ledger_probe_table_id:'fixtureTable123',
+    ledger_probe_expected_revision:0,ledger_probe_expected_nonce:'seed',
+    ledger_probe_expected_state_json:probeState,ledger_probe_fire_at:fireAt};
+  const c = run('Controleer opdracht', settings);
+  assert.deepEqual(c,{mode:'ledger_probe',tableId:'fixtureTable123',expectedRevision:0,expectedNonce:'seed',
+    expectedStateJson:probeState,fireAt});
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_expected_revision:-1}),/BLOCKED/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:''}),/BLOCKED|vuurtijd/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:'not-a-time'}),/vuurtijd/);
+  assert.throws(()=>run('Controleer opdracht',{...settings,ledger_probe_fire_at:'2020-01-01T00:00:00.000Z'}),/verlopen/);
+  const scope = 'AE_CAS_PROBE_ONLY_V1';
+  const row = {scope,id:1,revision:0,nonce:'seed',stateJson:probeState};
+  const ctx = {'Controleer opdracht':c};
+  const proposed = run('Bereid CAS proef',row,ctx);
+  assert.equal(proposed.newRevision,1);
+  assert.notEqual(proposed.newNonce,'seed');
+  assert.equal(proposed.oldStateJson,probeState);
+  assert.equal(proposed.executionId,'exec-fixture-1');
+  assert.equal(proposed.newStateJson,JSON.stringify({schema:1,activeKey:null,claims:[],probe:proposed.newNonce}));
+  for(const bad of [{},{...row,scope:'PRODUCTION'},{...row,scope:'AE_DISPATCH_LEDGER_V1'},{...row,revision:1},
+    {...row,nonce:'other'},{...row,stateJson:'{"schema":1}'},[row,row]])
+    assert.throws(()=>run('Bereid CAS proef',bad,ctx),/BLOCKED/);
+  const wait = nodes.get('Wacht tot gedeelde CAS vuurtijd');
+  assert.equal(wait.parameters.resume,'specificTime');
+  assert.match(wait.parameters.dateTime,/fireAt/);
+  assert.equal(wait.parameters.amount,undefined);
+  const n=nodes.get('CAS voorwaardelijke update');
+  assert.equal(n.parameters.operation,'update');
+  assert.equal(n.parameters.matchType,'allConditions');
+  assert.deepEqual(n.parameters.filters.conditions.map(x=>x.keyName),['scope','id','revision','nonce','stateJson']);
+  assert.equal(n.retryOnFail,undefined);
+  assert.equal(n.alwaysOutputData,true);
+  const started = {...proposed,reachedConditionalUpdate:true,updateStartedAt:fireAt};
+  const receipt={...row,revision:1,nonce:proposed.newNonce,stateJson:proposed.newStateJson};
+  const recorded = {...started,updateEndedAt:new Date(Date.parse(fireAt)+5).toISOString(),updateRows:[receipt]};
+  const pctx={'Leg CAS update vast':recorded};
+  for(const bad of [{},{...receipt,nonce:'lost'},{...receipt,id:2},{...receipt,stateJson:probeState},[receipt,receipt]])
+    assert.throws(()=>run('CAS bewijs',bad,pctx),/BLOCKED/);
+  assert.equal(run('CAS bewijs',receipt,pctx).productionDispatchAuthorized,false);
+  assert.equal(run('CAS bewijs',receipt,pctx).atomicityGuarantee,false);
+  const mismatch = run('CAS bewijs',{...receipt,nonce:'winner',stateJson:JSON.stringify({schema:1,activeKey:null,claims:[],probe:'winner'})},
+    {'Leg CAS update vast':{...recorded,updateRows:[{}]}});
+  assert.equal(mismatch.outcome,'CAS_PROBE_CONDITIONAL_MISMATCH');
+  const walk=(name,seen=new Set())=>{ if(seen.has(name))return seen;seen.add(name);
+    for(const out of workflow.connections[name]?.main||[]) for(const e of out) walk(e.node,seen);return seen; };
+  const branch=workflow.connections['CAS proef'].main[0][0].node;
+  assert.deepEqual([...walk(branch)],['Lees CAS fixture','Bereid CAS proef','Wacht tot gedeelde CAS vuurtijd',
+    'Markeer CAS update start','CAS voorwaardelijke update','Leg CAS update vast','Herlees CAS fixture','CAS bewijs']);
+  assert.equal(workflow.connections['CAS proef'].main[1][0].node,'Actie aan');
+  assert.equal(workflow.connections['CAS bewijs'],undefined);
+  const reachable = [...walk(branch)];
+  for (const forbidden of ['Lees basis','Lees AGENTS basis','Lees issue','Lees Cursor agent','Claude review',
+    'GPT triage','Dispatch geblokkeerd','Controleer instellingen'])
+    assert.equal(reachable.includes(forbidden),false);
 });
