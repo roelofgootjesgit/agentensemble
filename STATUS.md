@@ -47,4 +47,4 @@ Bijgewerkt 2026-12-22 (CET). Dit bestand is het korte operationele overdrachtspu
 Design PR #14 gemerged op 9945ac8a4a4aadd8c51400048705fe9d9910ba69. Owner autoriseerde uitsluitend offline V2-implementatie; O1 aanvaard. O3 owner-only autorisatie blijft BLOCKED. Geen betaalde start, productieactivatie of QD-003-merge.
 
 ## Productieadapter V2 — offline
-Zie [Productieadapter V2](docs/dispatchregister.md). Offline schema, CAS-overgangen en fail-closed export; productie-dispatch blijft geblokkeerd tot owner-only, runtimegrens en providercontract bewezen zijn. WIP=1; #13 en QuantMetrics wachten.
+Zie [Productieadapter V2](docs/dispatchregister.md). Draft [PR #15](https://github.com/roelofgootjesgit/AgentEnsemble/pull/15) herziet B1–B4 en N1–N2 na REQUEST CHANGES. Productie-dispatch blijft geblokkeerd; O3 owner-only blijft BLOCKED. WIP=1; #13 en QuantMetrics wachten.

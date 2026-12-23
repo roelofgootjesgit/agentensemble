@@ -162,10 +162,12 @@ Schema V2 bewaart permanent verbruikte keys `repositoryId:issueId`, een aparte
 issue-ID; een opgeslagen agentId wordt nooit herberekend. Migratie van schema 1
 is alleen offline en verliesloos voor keys en bestaande agentId. Limieten: 64
 historische keys en 65536 UTF-8 bytes `stateJson`, fail-closed, geen pruning.
-`productionDispatchAuthorized` blijft false. Status/review in de export blijven de
-historische agent-ID uit repositorynaam en issuenummer gebruiken, zodat bestaande
-agents leesbaar blijven; nieuwe V2-claims slaan de immutable ID op en controleren
-legacy-identiteit in de inventaris.
+`productionDispatchAuthorized` blijft false. Status/review gebruiken de opgeslagen
+V2-agentId. Legacy-identiteit alleen bij een expliciet geverifieerd historisch
+record; geen automatische fallback. Recovery, reconciled receipt en settlement
+eisen inventorybron, identiteit en maximaal vijf minuten oude evidence. Een
+bronlabel is geen authenticiteitsbewijs. Approval-ID blijft eenmalig, ook na
+settlement of RELEASED_NO_RUN. Settlement vereist budgetevidence.
 
 ### B1 — Dispatch en replay
 Gebruik immutable repository-ID en issue-ID als canonieke UUIDv5 input (vast

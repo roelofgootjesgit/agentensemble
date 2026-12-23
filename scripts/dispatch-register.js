@@ -38,6 +38,36 @@ function assertProductionDispatchAllowed() {
 }
 function requireSource(value, allowed, label) {
   if (!value || !allowed.includes(value.source)) fail(label + ' source missing or unverified');
+  // A source label is a shape check only. It is not proven authenticity.
+}
+function requireFreshTimestamp(timestamp, now, label) {
+  const ms = typeof timestamp === 'string' ? Date.parse(timestamp) : NaN;
+  if (!Number.isFinite(ms)) fail(label + ' timestamp missing or invalid');
+  if (ms > now) fail(label + ' timestamp is in the future');
+  if (now - ms > MAX_AGE_MS) fail(label + ' timestamp expired');
+}
+function requireInventoryEvidence(inventory, now, expected = {}) {
+  if (!inventory || inventory.complete !== true || inventory.paginationComplete !== true ||
+      !Array.isArray(inventory.activeOrUnknownIds) || inventory.activeOrUnknownIds.length)
+    fail('incomplete inventory');
+  requireSource(inventory, ['provider_get'], 'provider inventory');
+  requireFreshTimestamp(inventory.checkedAt, now, 'provider inventory');
+  if (expected.agentId && inventory.agentId !== expected.agentId)
+    fail('inventory identity mismatch');
+  if (expected.runId && (!Array.isArray(inventory.runIds) || inventory.runIds.length !== 1 ||
+      inventory.runIds[0] !== expected.runId))
+    fail('inventory run identity mismatch');
+  return inventory;
+}
+function requireBudgetEvidence(budget, now, reservedCents) {
+  if (!budget || budget.month !== month(now) || budget.onDemandDisabled !== true ||
+      !cents(budget.spentCents) || !cents(budget.committedCents) || !positive(budget.estimatedMaxCents))
+    fail('budget evidence missing, incomplete or insufficient');
+  requireSource(budget, ['owner_attestation', 'provider_direct'], 'budget');
+  requireFreshTimestamp(budget.checkedAt, now, 'budget');
+  if (Number.isSafeInteger(reservedCents) && budget.estimatedMaxCents !== reservedCents)
+    fail('budget drift blocks settlement');
+  return budget;
 }
 function prepareClaim({ task, approval, budget, inventory, gates, runtime }, now = Date.now()) {
   if (!Number.isSafeInteger(now) || now < 0 || !task || !positive(task.repositoryId) ||
@@ -120,5 +150,6 @@ async function claimOffline(root, evidence, now = Date.now()) {
   return record; // fixture result, never permission to send a real POST
 }
 module.exports = { prepareClaim, taskHash, claimOffline, claimKey, requireOwnerDecision,
+  requireInventoryEvidence, requireBudgetEvidence, requireFreshTimestamp, fresh,
   productionGates, assertProductionDispatchAllowed, OWNER_ONLY_AUTHORIZATION_PROVEN,
   RUNTIME_REPLAY_BOUNDARY_PROVEN, PROVIDER_CREATE_CONTRACT_PROVEN, MAX_MONTH_CENTS, MAX_AGE_MS };

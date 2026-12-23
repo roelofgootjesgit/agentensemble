@@ -1,7 +1,8 @@
 // Private n8n singleton-row production adapter V2 contract.
 // Plans CAS mutations only. Never performs a network/storage or provider call.
 const {randomUUID,createHash} = require('node:crypto');
-const {prepareClaim,requireOwnerDecision,productionGates,assertProductionDispatchAllowed,
+const {prepareClaim,requireOwnerDecision,requireInventoryEvidence,requireBudgetEvidence,
+  productionGates,assertProductionDispatchAllowed,
   PROVIDER_CREATE_CONTRACT_PROVEN} = require('./dispatch-register');
 const scope = 'AE_DISPATCH_LEDGER_V1';
 const MAX_KEYS = 64;
@@ -45,6 +46,31 @@ function consumed(state, key, repositoryId, issueId) {
   return state.claims.some(c => c.key===key ||
     (c.repositoryId===repositoryId && c.issueId===issueId) ||
     c.legacyKey===key);
+}
+function approvalConsumed(state, approvalId) {
+  return typeof approvalId==='string' && !!approvalId &&
+    state.claims.some(c => c.approvalId===approvalId);
+}
+function storedAgentIdForStatus(claim, input={}) {
+  if(!claim || !agentOk(claim.agentId)) fail('stored V2 agent identity missing');
+  if(input.legacyHistoricalRecord===true) {
+    if(input.legacyVerified!==true || !agentOk(input.historicalAgentId) ||
+       input.historicalAgentId!==claim.agentId)
+      fail('legacy identity allowed only for an explicitly verified historical record');
+    return claim.agentId;
+  }
+  if(input.storedAgentId && input.storedAgentId!==claim.agentId)
+    fail('status/review agent identity does not match the stored V2 agentId');
+  return claim.agentId; // never derive or fall back to a legacy name/number identity
+}
+function requireRunCreatedAt(run, claim, now) {
+  if(!run || typeof run.createdAt!=='string') fail('run.createdAt missing');
+  const created=Date.parse(run.createdAt);
+  const started=Date.parse(claim.postStartedAt);
+  if(!Number.isFinite(created) || !Number.isFinite(started)) fail('run or POST_STARTED timestamp invalid');
+  if(created>now) fail('run.createdAt is in the future');
+  if(created<started) fail('historical run predates POST_STARTED');
+  if(created<Date.parse(claim.claimedAt)) fail('run.createdAt precedes claim time');
 }
 function reservationOf(claim) {
   return {key:claim.key,reservedCents:claim.reservedCents,taskHash:claim.taskHash,claimedAt:claim.claimedAt};
@@ -134,6 +160,7 @@ function planClaim(row,evidence,now) {
   if(s.claims.length>=MAX_KEYS) fail('historical key capacity exceeded');
   const c=prepareClaim(evidence,now);
   if(consumed(s,c.key,c.repositoryId,c.issueId)) fail('consumed key; reconcile only');
+  if(approvalConsumed(s,c.approvalId)) fail('approval ID already consumed');
   if(evidence.inventory?.existingLegacyAgent===true || evidence.inventory?.unknownIdentity===true)
     fail('legacy or unknown agent identity blocks dispatch');
   const claim={...c,agentId:agentIdFor(evidence.task)};
@@ -158,8 +185,9 @@ function assertFreshPostExecution(row, executionId) {
 function planReceipt(row,expectedTaskHash,response,executionId) {
   const s=read(row),c=activeClaim(s);
   const a=response?.agent,r=response?.run;
+  if(!execOk(executionId) || c.executionId!==executionId)
+    fail('original receipt requires the exact stored executionId');
   if(!c || c.state!=='POST_STARTED' || c.taskHash!==expectedTaskHash ||
-     (executionId && c.executionId!==executionId) ||
      a?.id!==c.agentId || r?.agentId!==c.agentId || !runIdOk(r?.id) ||
      (a.latestRunId && a.latestRunId!==r.id))
     fail('uncertain or mismatched first response; reconcile only');
@@ -170,25 +198,19 @@ function planReconciledReceipt(row, evidence, now=Date.now()) {
   if(c.state!=='POST_STARTED') fail('reconciled receipt requires POST_STARTED');
   requireOwnerDecision(evidence?.ownerDecision, now, 'reconcile_receipt');
   const inv=evidence?.inventory, run=evidence?.run, agent=evidence?.agent;
-  if(!inv || inv.complete!==true || inv.paginationComplete!==true ||
-     !Array.isArray(inv.activeOrUnknownIds) || inv.activeOrUnknownIds.length ||
-     !Array.isArray(inv.runIds) || inv.runIds.length!==1 || inv.runIds[0]!==run?.id)
-    fail('incomplete inventory or extra/unknown runs');
+  requireInventoryEvidence(inv, now, {agentId:c.agentId, runId:run?.id});
   if(!agent || agent.id!==c.agentId || !run || run.agentId!==c.agentId || !runIdOk(run.id) ||
      evidence.taskHash!==c.taskHash || evidence.claimedAt!==c.claimedAt)
     fail('reconciled identity, claim time or task context mismatch');
+  requireRunCreatedAt(run, c, now);
   if(evidence.originalResponse===true)
     fail('reconciled receipt is not the original provider response');
   return mutation(row,replaceActive(s,{...c,state:'RUN_RECORDED_RECONCILED',runId:run.id,receiptKind:'reconciled'}));
 }
-function completeInventory(inv) {
-  return inv && inv.complete===true && inv.paginationComplete===true &&
-    Array.isArray(inv.activeOrUnknownIds) && inv.activeOrUnknownIds.length===0;
-}
 function planReleaseNoRun(row, evidence, now=Date.now()) {
   const s=read(row),c=activeClaim(s);
   requireOwnerDecision(evidence?.ownerDecision, now, 'release_no_run');
-  if(!completeInventory(evidence?.inventory)) fail('complete inventory required for recovery');
+  requireInventoryEvidence(evidence?.inventory, now, {agentId:c.agentId});
   if(c.state==='CLAIMED_UNKNOWN') {
     if(evidence.dispatchAbsent!==true || evidence.postStarted===true)
       fail('CLAIMED_UNKNOWN recovery requires confirmed absence of dispatch');
@@ -210,14 +232,14 @@ function planSettlement(row, evidence, now=Date.now()) {
   if(c.state!=='RUN_RECORDED' && c.state!=='RUN_RECORDED_RECONCILED')
     fail('settlement requires a recorded run');
   requireOwnerDecision(evidence?.ownerDecision, now, 'settle');
-  if(!completeInventory(evidence?.inventory) || !TERMINAL_RUN.includes(evidence?.runStatus) ||
+  requireInventoryEvidence(evidence?.inventory, now, {agentId:c.agentId, runId:c.runId});
+  if(!TERMINAL_RUN.includes(evidence?.runStatus) ||
      evidence?.runId!==c.runId || evidence?.agentId!==c.agentId)
     fail('settlement requires terminal known run and complete inventory');
+  requireBudgetEvidence(evidence?.budget, now, c.reservedCents);
   if(!Number.isSafeInteger(evidence?.actualCents) || evidence.actualCents<0 ||
      evidence.costsReconciled!==true || evidence.costAttributionUnclear===true)
     fail('unknown or unreconciled costs block WIP release');
-  if(evidence.budget && (evidence.budget.estimatedMaxCents!==c.reservedCents))
-    fail('budget drift blocks settlement');
   return mutation(row,replaceActive(s,{...c,state:'SETTLED',actualCents:evidence.actualCents,
     settledAt:new Date(now).toISOString(),ownerDecisionId:evidence.ownerDecision.decisionId}));
 }
@@ -252,6 +274,7 @@ function migrateState(stateJson) {
   const key=String(repositoryId)+':'+String(issueId);
   const claim={schema:2,key,legacyKey:old.key,taskHash:old.taskHash,repositoryId,issueId,
     issueNumber:old.issueNumber,baseSha:old.baseSha,approvalEvidenceId:old.approvalEvidenceId,
+    approvalId:old.approvalId||old.approvalEvidenceId,
     claimedAt:old.claimedAt,reservedCents:old.reservedCents,state:old.state,
     agentId:old.agentId}; // never re-derive or replace a stored agentId
   if(old.state==='RUN_RECORDED') {
@@ -290,6 +313,6 @@ function confirmMutation(plan,updateRows,readbackRows) {
   return {status:'LEDGER_CAS_CONFIRMED',productionDispatchAuthorized:false,gates:productionGates()};
 }
 module.exports={scope,MAX_KEYS,MAX_STATE_BYTES,emptyState,agentIdFor,legacyAgentIdFor,read,
-  planClaim,planPostStarted,assertFreshPostExecution,planReceipt,planReconciledReceipt,
+  storedAgentIdForStatus,planClaim,planPostStarted,assertFreshPostExecution,planReceipt,planReconciledReceipt,
   planReleaseNoRun,planSettlement,planProviderCreateResult,migrateState,planMigration,
   confirmMutation,productionGates};

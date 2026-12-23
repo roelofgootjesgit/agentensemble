@@ -1,9 +1,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const workflow = require('../n8n/agentensemble-cursor-claude.json');
+const {agentIdFor, legacyAgentIdFor} = require('../scripts/dispatch-ledger-state');
 const nodes = new Map(workflow.nodes.map(n => [n.name, n]));
 const config = {
   mode: 'start', repository: 'roelofgootjesgit/goldbump', issue_number: 1,
+  repository_id: 99, issue_id: 11,
+  stored_agent_id: agentIdFor({repositoryId:99, issueId:11}),
   review_enabled: true, publish_comment: true, claude_model: 'claude-sonnet-4-6',
   max_diff_chars: 80000, max_output_tokens: 2000,
 };
@@ -38,9 +41,24 @@ test('off makes no API path and invalid settings fail', () => {
 test('same issue has the same agent ID, different issue has another', () => {
   const statusConfig = {...config, mode:'status', expected_run_id:'run-d3bf2ff3-868d-4493-926e-6dea06bb8617'};
   const a = run('Controleer opdracht', statusConfig);
-  assert.match(a.agentId, /^bc-[a-f0-9-]{36}$/);
+  assert.equal(a.agentId, config.stored_agent_id);
   assert.equal(a.agentId, run('Controleer opdracht', { ...statusConfig, repository: config.repository.toUpperCase() }).agentId);
-  assert.notEqual(a.agentId, run('Controleer opdracht', { ...statusConfig, issue_number: 2 }).agentId);
+  const otherId = agentIdFor({repositoryId:99, issueId:12});
+  assert.notEqual(a.agentId, otherId);
+  assert.equal(run('Controleer opdracht', { ...statusConfig, issue_id: 12, stored_agent_id: otherId }).agentId, otherId);
+});
+test('N1 status and review use stored V2 agentId; legacy only for verified historical records', () => {
+  const statusConfig = {...config, mode:'status', expected_run_id:'run-d3bf2ff3-868d-4493-926e-6dea06bb8617'};
+  assert.throws(() => run('Controleer opdracht', { ...statusConfig, stored_agent_id: '' }), /BLOCKED/);
+  assert.throws(() => run('Controleer opdracht', { ...statusConfig, stored_agent_id: undefined }), /BLOCKED/);
+  const legacy = legacyAgentIdFor({repository: config.repository, issueNumber: config.issue_number});
+  assert.notEqual(legacy, config.stored_agent_id);
+  assert.throws(() => run('Controleer opdracht', { ...statusConfig, stored_agent_id: legacy }), /BLOCKED/);
+  assert.throws(() => run('Controleer opdracht', { ...statusConfig, stored_agent_id: legacy,
+    legacy_historical_record: true }), /historisch/);
+  const historical = run('Controleer opdracht', { ...statusConfig, stored_agent_id: legacy,
+    historical_agent_id: legacy, legacy_historical_record: true, legacy_verified: true });
+  assert.equal(historical.agentId, legacy);
 });
 test('task includes pinned base, project instructions and full issue', () => {
   const context = {
@@ -166,7 +184,8 @@ const runItem = (id = approvedRun, status = 'FINISHED', agentId = incidentAgent)
 test('status and review require the originally authorized run, not the latest', () => {
   for (const mode of ['status', 'review']) {
     assert.throws(() => run('Controleer opdracht', {...config, mode}), /expected_run_id/);
-    const c = run('Controleer opdracht', {...config, mode, expected_run_id:approvedRun});
+    const c = run('Controleer opdracht', {...config, mode, expected_run_id:approvedRun,
+      stored_agent_id: config.stored_agent_id});
     assert.equal(run('Cursor run kiezen', {id:c.agentId, latestRunId:incidentRunIds[0]},
       {'Controleer opdracht':c}).runId, approvedRun);
   }
