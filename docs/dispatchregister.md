@@ -9,11 +9,12 @@ QuantMetrics en het N6-incident blijven geblokkeerd.
 
 ## Status van deze wijziging
 
-- Offline contract in `scripts/dispatch-register.js` met echte exclusieve lokale
-  directoryclaim, record en sync; fixtures testen simultane claims, replay en een
-  achtergelaten incomplete claim. Geen uitgaande verbindingen.
+- Offline V2-contract in `scripts/dispatch-register.js` en
+  `scripts/dispatch-ledger-state.js`: evidence, permanente keys, POST_STARTED CAS,
+  receipt, recovery, settlement en capaciteitslimieten. Geen uitgaande verbindingen.
 - De gegenereerde gecombineerde workflow weigert mode=start vóór externe aanroepen;
   de Cursor-POST-node is verwijderd. Off/status/review behouden hun bestaande gedrag.
+  Owner-only autorisatie is niet bewezen; productie-dispatch blijft BLOCKED.
 - De lokale adapter is uitsluitend een testreferentie. n8n Cloud heeft een native Data Table kandidaat en proefroute; atomische
   claimsemantiek is nog niet live bewezen.
 - Geen live import, credentialwijziging, paid run of wijziging aan bestaande workflows.
@@ -145,11 +146,38 @@ De read-only AgentEnsemble Cloud-plugin heeft sinds 22 december 2026 alleen
 `workflow:read` en `execution:read`. Die toegang blijft ongewijzigd.
 [Live bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7945824041).
 
-## Productieadapter V2 — ontwerp ter review (PR #14)
+## Productieadapter V2 — offline implementatie
 
-Dit ontwerp vervangt de eerdere korte ontwerpsectie in STATUS. Geen uitvoerbare
-wijziging of productieautorisatie. De formele CAS PASS is vastgelegd in #6
-(comment 7968992499); algemene atomiciteit blijft onbewezen.
+Dit ontwerp is onafhankelijk goedgekeurd (PR #14, head
+`340289ae59772e38651ffd79b70fe30f7e8e4ca0`). Owner accepteerde O1: permanente
+WIP-blokkade en incident-only herstel zijn mogelijk. O2: een verbruikte key blijft
+permanent; WIP gaat alleen vrij via `RELEASED_NO_RUN` of `SETTLED`, nooit via
+receipt-overgangen. O3: owner-only trigger is de eerste implementatiegate en is
+**niet bewezen**; die gate blijft BLOCKED. Geen productieautorisatie, geen
+bereikbare Cursor-POST, geen live import.
+
+Verplichte N1-gates **vóór productieactivatie**; in deze revisie alleen
+vastgelegd, niet geïmplementeerd:
+- verificatie van legacy agent-ID;
+- binding van `issue_number` aan immutable `issue_id`;
+- agent-ID rechtstreeks uit het ledger lezen, niet uit handmatige invoer.
+
+Deze drie gates blijven BLOCKED. O3 owner-only blijft eveneens BLOCKED.
+
+Offline contract: `scripts/dispatch-register.js` en `scripts/dispatch-ledger-state.js`.
+Schema V2 bewaart permanent verbruikte keys `repositoryId:issueId`, een aparte
+`activeKey` en reservering. Agent-ID is UUIDv5 over immutable repository-ID en
+issue-ID; een opgeslagen agentId wordt nooit herberekend. Migratie van schema 1
+is alleen offline en verliesloos voor keys en bestaande agentId. Limieten: 64
+historische keys en 65536 UTF-8 bytes `stateJson`, fail-closed, geen pruning.
+`productionDispatchAuthorized` blijft false. Status/review gebruiken de opgeslagen
+V2-agentId. Legacy-identiteit alleen bij een expliciet geverifieerd historisch
+record; geen automatische fallback. Recovery, reconciled receipt en settlement
+eisen inventorybron, identiteit en maximaal vijf minuten oude evidence. Een
+bronlabel is geen authenticiteitsbewijs. `RELEASED_NO_RUN` eist een expliciet
+lege `runIds`-array; ontbrekend, geen array of niet-leeg blokkeert. Approval-ID
+blijft eenmalig, ook na settlement of RELEASED_NO_RUN. Settlement vereist
+budgetevidence.
 
 ### B1 — Dispatch en replay
 Gebruik immutable repository-ID en issue-ID als canonieke UUIDv5 input (vast
@@ -176,8 +204,10 @@ geen opzettelijke tweede betaalde POST zonder afzonderlijk proefplan en toestemm
 ### B2 — Recovery en settlement
 Schema V2 bewaart permanent verbruikte immutable keys, afzonderlijke activeKey
 en reservering. CLAIMED_UNKNOWN (nog geen POST_STARTED) kan na bevestigde
-afwezigheid van dispatch, complete inventaris en ownerbesluit via CAS naar
-RELEASED_NO_RUN. POST_STARTED kan naar RUN_RECORDED bij exacte eerste respons,
+afwezigheid van dispatch, complete inventaris met expliciet lege `runIds`,
+en ownerbesluit via CAS naar RELEASED_NO_RUN. POST_STARTED-recovery eist
+dezelfde lege `runIds`-array; ontbrekend, geen array of bestaande runs
+blokkeren. POST_STARTED kan naar RUN_RECORDED bij exacte eerste respons,
 of RUN_RECORDED_RECONCILED bij onafhankelijk geverifieerde unieke agent/run,
 passende claimtijd, identiteit en taakcontext, volledige inventaris zonder
 extra/unknown runs. Reconciled receipt is expliciet geen originele respons.

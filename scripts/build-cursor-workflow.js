@@ -51,7 +51,9 @@ const http = (name, method, url, position, auth = 'github') => {
 add('Start handmatig', 'manualTrigger', 1, {}, [0, 0]);
 add('Instellingen', 'set', 3.4, {
   mode: 'raw', jsonOutput: JSON.stringify({
-    mode: 'off', repository: '', issue_number: 0, expected_run_id: '', review_enabled: false,
+    mode: 'off', repository: '', issue_number: 0, repository_id: 0, issue_id: 0,
+    stored_agent_id: '', legacy_historical_record: false, legacy_verified: false,
+    historical_agent_id: '', expected_run_id: '', review_enabled: false,
     publish_comment: false, claude_model: 'claude-sonnet-4-6',
     max_diff_chars: 80000, max_output_tokens: 2000,
     ledger_probe_table_id: '', ledger_probe_expected_revision: -1, ledger_probe_expected_nonce: '',
@@ -85,8 +87,9 @@ code('Controleer opdracht', function () {
       expectedRevision:c.ledger_probe_expected_revision,expectedNonce:c.ledger_probe_expected_nonce,
       expectedStateJson:c.ledger_probe_expected_state_json,fireAt}}];
   }
-  // No production atomic ledger is verified yet. Block all starts before external calls.
-  if (c.mode === 'start') throw new Error('BLOCKED: duurzame dispatchclaim nog niet aangesloten. Gebruik status/off.');
+  // V2 adapter is offline only. Owner-only authorization, runtime replay boundary and
+  // provider create contract are unproven. Block all starts before external calls.
+  if (c.mode === 'start') throw new Error('BLOCKED: productie-dispatch geblokkeerd. Owner-only autorisatie, runtime-replaygrens en providercontract zijn niet bewezen. Gebruik status/off.');
   const repository = String(c.repository || '').trim().toLowerCase();
   if (!/^[a-z0-9-]+\/[a-z0-9_.-]+$/.test(repository) || repository.split('/')[1] === '..')
     throw new Error('Vul owner/repository in.');
@@ -101,15 +104,28 @@ code('Controleer opdracht', function () {
   if (!Number.isSafeInteger(c.max_diff_chars) || c.max_diff_chars < 1000 || c.max_diff_chars > 200000 ||
       !Number.isSafeInteger(c.max_output_tokens) || c.max_output_tokens < 256 || c.max_output_tokens > 4096)
     throw new Error('Controleer de reviewlimieten.');
-  const crypto = require('crypto');
-  const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');
-  const hash = crypto.createHash('sha1').update(ns)
-    .update('https://github.com/' + repository + '#issue-' + c.issue_number).digest();
-  hash[6] = (hash[6] & 15) | 80;
-  hash[8] = (hash[8] & 63) | 128;
-  const h = hash.subarray(0, 16).toString('hex');
-  const agentId = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
-  return [{ json: { ...c, repository, agentId } }];
+  const stored = String(c.stored_agent_id || '').trim();
+  if (!/^bc-[a-f0-9-]{36}$/.test(stored))
+    throw new Error('BLOCKED: status/review vereist de opgeslagen V2 agentId. Geen automatische fallback.');
+  if (c.legacy_historical_record === true) {
+    if (c.legacy_verified !== true || String(c.historical_agent_id || '') !== stored)
+      throw new Error('BLOCKED: legacy-identiteit alleen voor een expliciet geverifieerd historisch record.');
+  } else {
+    if (!Number.isSafeInteger(c.repository_id) || c.repository_id < 1 ||
+        !Number.isSafeInteger(c.issue_id) || c.issue_id < 1)
+      throw new Error('BLOCKED: immutable repository_id en issue_id ontbreken voor de opgeslagen V2 agentId.');
+    const crypto = require('crypto');
+    const ns = Buffer.from('6ba7b8119dad11d180b400c04fd430c8', 'hex');
+    const hash = crypto.createHash('sha1').update(ns)
+      .update(JSON.stringify(['AE_AGENT_ID_V2', c.repository_id, c.issue_id])).digest();
+    hash[6] = (hash[6] & 15) | 80;
+    hash[8] = (hash[8] & 63) | 128;
+    const h = hash.subarray(0, 16).toString('hex');
+    const expected = 'bc-' + [h.slice(0, 8), h.slice(8, 12), h.slice(12, 16), h.slice(16, 20), h.slice(20)].join('-');
+    if (stored !== expected)
+      throw new Error('BLOCKED: opgeslagen agentId komt niet overeen met de V2-identiteit.');
+  }
+  return [{ json: { ...c, repository, agentId: stored } }];
 }, [440, 0]);
 // Native private n8n Data Table acceptance probe. No paid or production-dispatch route.
 condition('CAS proef', '={{ $json.mode === "ledger_probe" }}', [660, -420]);
@@ -392,7 +408,7 @@ for (const [a,b] of [['Lees CAS fixture','Bereid CAS proef'],['Bereid CAS proef'
   ['Herlees CAS fixture','CAS bewijs']]) link(a,b);
 link('Actie aan', 'Uitgeschakeld', 1);
 code('Dispatch geblokkeerd', function () {
-  throw new Error('BLOCKED: geen geverifieerde duurzame dispatchclaim.');
+  throw new Error('BLOCKED: geen geverifieerde productie-dispatch. Owner-only autorisatie is niet bewezen. Geen POST, retry of resume.');
 }, [2200, -180]);
 link('Nieuwe taak', 'Dispatch geblokkeerd'); link('Nieuwe taak', 'Lees Cursor agent', 1);
 link('Actie aan', 'Lees basis'); 

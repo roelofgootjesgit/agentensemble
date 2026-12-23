@@ -38,7 +38,7 @@ Credentials horen uitsluitend in n8n. Controleer bij Custom Auth dat alleen de b
 
 ## Draaien
 
-Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat roelofgootjesgit/goldbump en 1. De standaardwaarde van mode is off. **Start is in de dispatchregister-conceptversie geblokkeerd:** de productieadapter voor een atomische claim is nog niet gevalideerd. Zie [dispatchregister](dispatchregister.md).
+Open Instellingen en vul repository en issue_number in. Voor Goudkompas zijn dat roelofgootjesgit/goldbump en 1. De standaardwaarde van mode is off. **Start is geblokkeerd:** de offline V2-adapter autoriseert geen productie-dispatch. Owner-only autorisatie is niet bewezen. Zie [dispatchregister](dispatchregister.md).
 
 | mode | Gedrag |
 | --- | --- |
