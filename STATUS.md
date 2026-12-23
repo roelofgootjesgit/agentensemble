@@ -1,6 +1,6 @@
 # AgentEnsemble — STATUS / start hier
 
-23 december 2026 (CET). Documentatievoorstel voor de nieuwe owner-richting; **geen uitvoeringsvrijgave**.
+23 december 2026 (CET). GitHub-first owner-richting vastgelegd in gemergede docs-PR #19; **geen uitvoeringsvrijgave**.
 
 ## Waar staan we?
 
@@ -39,6 +39,6 @@
 
 ## Eerstvolgende actie
 
-**Read-only gap-analyse van de vier koppelingen** volgens de V1-routekaart; voorstel voor kleinste uitvoerbare pakket met bewijs, uren, gates en owner-beslispunten. Geen nieuwe build, cloudstart, productiewijziging of betaalde API-call. Reconciliatie van issue #6 en verdere gatebesluiten uitsluitend afzonderlijk na review/owner-akkoord.
+**AE-V1 stap 1 — gedeeltelijke repositorycheck voltooid, BLOCKED op private preflight.** Zie [afrondingsplan](docs/decision-autonomy-first.md) en [#6 gap-analyse](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-8010387731). Owner bevestigde Claude Pro; Cursor-dashboardinspectie niet beschikbaar. Volgende actie: actuele automations/autofix/run/usage/intake-enable/2FA-bewijzen verzamelen, daarna Gate 2-matrix. Geen nieuwe build, cloudstart, betaalde actie, productiewijziging of gateverlaging. Voorlopig voorgesteld plafond 8 actieve uren totaal; stop bij blocker, geen verborgen werk.
 
 Historische context, links en runbewijs: [STATUS op de vorige main](https://github.com/roelofgootjesgit/AgentEnsemble/blob/18aefb282d9144d31aa59385b2f39e28e7e614f5/STATUS.md), [issue #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) en [dispatchregister](docs/dispatchregister.md). Gebruik die gericht voor incidenten/audit, niet als standaard sessiecontext.
