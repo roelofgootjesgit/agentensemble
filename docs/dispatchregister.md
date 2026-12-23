@@ -1,5 +1,7 @@
 # Dispatchregister — AE-STABILITY-001 (#6)
 
+> Historische technische referentie bij de voorgestelde GitHub-first V1-richting. Behoud alle onderstaande bewijs- en veiligheidsgrenzen; n8n-runtimeonderzoek is niet langer de voorgestelde hoofdroute. Geen start, import of productieactivatie. Zie [V1-routekaart](decision-autonomy-first.md) en [STATUS](../STATUS.md). Een andere route vereist aantoonbaar gelijkwaardige toepasselijke controles en expliciet gereviewd owner-besluit.
+
 ## Doel
 
 Een taak mag maximaal één geautoriseerde Cursor-POST vanuit AgentEnsemble opleveren.

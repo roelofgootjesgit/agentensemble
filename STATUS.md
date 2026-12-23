@@ -1,48 +1,44 @@
 # AgentEnsemble — STATUS / start hier
 
-Bijgewerkt 2026-12-23 (CET). Dit bestand is het korte operationele overdrachtspunt, niet het volledige handboek. Projectregels in AGENTS.md blijven leidend. Werkplan en beslislog: [AE-STABILITY-001 #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6). Algemene werkwijze: [docs/werkwijze.md](docs/werkwijze.md).
+23 december 2026 (CET). Documentatievoorstel voor de nieuwe owner-richting; **geen uitvoeringsvrijgave**.
 
-## Hervatten in een nieuw gesprek
-1. Lees dit bestand en uitsluitend de gelinkte actieve taak/PR. Lees extra bestanden pas bij een concrete ontbrekende vraag.
-2. Meld in maximaal vijf regels: status, laatste bewezen actie, blokkade, volgende actie, eventueel één open besluit. Verifieer actuele externe toestand vóór een mutatie of betaalde actie; herhaal geen oude review of ongewijzigd besluit.
-3. Werk één taak af. Leg na elke toestandsovergang bewijs, exacte SHA/PR/run-ID, tijdstip, kostenstatus en volgende actie vast. Update STATUS; log details in het issue, niet in chatgeschiedenis. Geen automatische start vanuit dit bestand.
+## Waar staan we?
 
-## Vaste toegang bij ieder nieuw gesprek
-- GitHub: https://github.com/roelofgootjesgit/AgentEnsemble — lees STATUS.md op main en de actieve taak; controleer de nieuwste PR voordat je verder bouwt.
-- n8n Cloud: https://gtsafbouw.app.n8n.cloud
-- Bestaande AgentEnsemble-workflow: https://gtsafbouw.app.n8n.cloud/workflow/xrBwehekO01VBypr (ID `xrBwehekO01VBypr`).
-- **MCP-first:** selecteer de bestaande accountplugin **AgentEnsemble Cloud** (ChatGPT Web, OAuth, v1.0.0). MCP-server: `https://gtsafbouw.app.n8n.cloud/mcp-server/http`. Geen lokale token, nieuwe workflow of nieuwe credentials. De losse AgentEnsemble Controller v0.1.1 is niet de bewezen cloudkoppeling. Hergebruik de bestaande n8n-credentials.
-- Controleer eerst via de MCP-leesfuncties `search_workflows`, `get_workflow_details` (execution metadata) en `search_workflow_executions` de hoofdworkflow en actieve n8n-runs. Als MCP niet beschikbaar is, meld de ontbrekende toegang; herconfigureer niet blind. Geen geheimen ophalen of publiceren. Nieuwe OAuth-grant bevat uitsluitend workflow:read en execution:read; geen execute/test/update/publish of andere mutaties. Server-side blokkering niet actief getest.
-- Betaalde starts blijven onder de bestaande autorisatie-, budget- en incidentgates vallen. Een link is geen startautorisatie.
+- Doel: één end-to-end loop GPT → GitHub → Cursor → tests/CI → Claude → GPT/correctie → owner-merge.
+- Richting: GitHub-first; n8n niet langer verplichte schakel. Geen nieuwe infrastructuur voordat de kleinste bestaande route is onderzocht.
+- [AE-STABILITY-001 #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) blijft de geregistreerde taak, WIP=1. Voorgesteld: stop verdere strikte n8n-runtimeproeven; behoud bewijs. Geen impliciete status- of gatewijziging van issue #6.
+- [PR #18, revisie 4](https://github.com/roelofgootjesgit/AgentEnsemble/pull/18) kreeg aangeleverd APPROVE van Claude en Cursor op `a13bb587e1fca229c67cc0965bb5af265b038714`; alleen discussienota, niet uitvoering. Bij deze inventarisatie nog open/draft. E1/E2 niet gestart. De nieuwe richting kiest GitHub-first als doel, niet een permanente handmatige cyclus. De toepasselijke voorwaarden uit de review blijven behouden; PR #18 blijft intact.
+- [V1-routekaart](docs/decision-autonomy-first.md) is de voorgestelde centrale architectuurcontext.
 
-## Besluiten
-- **Owner-besluit 23 december: AgentEnsemble autonoom afbouwen vóór QuantMetrics.** Zie [vast besluit en acceptatiecriteria](docs/decision-autonomy-first.md). Niet opnieuw ter discussie stellen zonder nieuw owner-besluit of concrete technische blokkade.
-- QuantMetrics gepauzeerd tot AE-STABILITY-001 geaccepteerd is. QD-003 behouden, niet opnieuw bouwen of mergen.
-- GPT regie/triage; Cursor bouwt; Claude onafhankelijke, exact-head review; owner beslist over betaalde starts en merges.
-- Bestaande n8n en credentials behouden; geen credentialwaarden in repo/chat. Browser-first review, betaalde API alleen expliciet opt-in. Behoud veiligheids- en projectspecifieke gates; geen automatische retries.
-- Budgetdoel owner €150/maand, on-demand uit volgens laatste bevestiging; actuele private ruimte vóór een betaalde actie opnieuw controleren. Geen harde limiet claimen zonder technische afdwinging. Niet bij iedere read-only status opnieuw vragen.
+## Hervatten
 
-## Koppelingen (laatst bewezen, geen garantie van huidige toegang)
-| Koppeling | Laatste bewijs / status |
-|---|---|
-| GitHub | AgentEnsemble PR #8 gemerged op 53a1409db10eb42c397f81b2ff8950959ed8bcbb op 21 dec. |
-| n8n AgentEnsemble | **Native cloud-MCP met beperkte OAuth-scopes hersteld op 22 dec.** [Herstelbewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7945824041): workflow:read en execution:read; directe reads geslaagd. [Testbewijs AE-CONNECT-001](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7944450653): 77 tools, 3 AgentEnsemble-workflows, hoofdworkflow 39 nodes, not_published, active=false, 0 actieve/onbekende n8n-uitvoeringen. `canExecute=true`: account/metadata-veld; end-to-end weigering van writes niet actief getest. Geen uitvoering of betaalde API-call in de test. |
-| Cursor API | GET /agents en /runs en één POST bewezen 21 dec. Extra runs incident; geen nieuwe dispatch. |
-| Claude | Handmatige chatreview bewezen; anonieme git-diff werkt, GitHub-API/links kunnen falen. Lever exacte head/base en administratief bewijs, expliciet als doorgegeven bewijs; review via git of volledige relevante tekst/diff. Geen schrijfrechten alleen voor lezen. API betaalde review niet opnieuw getest. |
-| GPT API | Niet opnieuw geverifieerd; geen betaalde API-call nodig voor handmatige GPT-regie. |
+1. Lees STATUS en de actieve taak, controleer actuele GitHub-head/base; lees alleen gerichte extra context.
+2. Meld status, laatste bewijs, blokkade en eerstvolgende actie in maximaal vijf regels.
+3. Bewaar beslissingen en bewijs in GitHub (issue, SHA, CI/run-ID, tijdstip, kostenstatus); geen geheimen en geen volledige chatgeschiedenis.
+4. WIP=1 geldt voor werkelijk actieve werkzaamheden en nog niet gereconcilieerde runs. Open geparkeerde PR's zijn niet automatisch actief of bewijs dat WIP vrij is.
 
-## Actieve taak: AE-STABILITY-001
-- [Issue #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) — WIP 1.
-- [PR #5](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5) gemerged na onafhankelijke Claude-review op head bbbbed8882cbe9ba6c33d2fee0b2cf0610532790 en 16 lokale tests door GPT. [Reviewbewijs](https://github.com/roelofgootjesgit/AgentEnsemble/pull/5#issuecomment-7927450947). Betaalde API-review en publicatie standaard uit in repo; live n8n niet bij deze merge gewijzigd. [PR #3](https://github.com/roelofgootjesgit/AgentEnsemble/pull/3) oudere parserfix, niet blind opnieuw implementeren.
-- PR #8 gemerged (18 lokale tests); [incidentonderzoek](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7927707726): automatische Cursor PR-subscriptions gedocumenteerd, precieze oorzaak niet bewezen. n8n-historie bleek toen niet toegankelijk via de UI; via MCP is nu historische uitvoeringsmetadata beschikbaar. Cursor-accountinstellingen nog door owner te controleren.
-- Nieuwe offline runreconciliatie: initiale en finale GET-runlijst, originele run-ID verplicht bij status/review, onbekende of extra runs blokkeren handoff; paginering fail-closed. 24 lokale tests op Node 24.24.0, geen live import. Dit is detectie, nog geen preventie of duurzaam dispatchregister.
-- Open: productiehandhaving van OAuth en dispatchclaims, technische oorzaak extra runs, actuele kosten, vaste ondersteunde builder/reviewer runtime, duurzaam status-only en idempotency, pilotbewijs. Mobiele toegang nog niet getest.
+## Actuele bewijsgrenzen
 
-## Geparkeerde QuantMetrics
-- QD-003 [issue #183](https://github.com/roelofgootjesgit/QuantMetrics-Suite/issues/183), base 220b4e1997143d96cc85b15553aff490db166727, [draft PR #186](https://github.com/roelofgootjesgit/QuantMetrics-Suite/pull/186), head 72a5bcafb45a559601a77479bf0325799946e45e.
-- Eén geautoriseerde POST/run, twee extra finished runs; [N6 incident en exacte IDs](https://github.com/roelofgootjesgit/QuantMetrics-Suite/issues/183#issuecomment-7926571755). [Tijdcorrelatie](https://github.com/roelofgootjesgit/QuantMetrics-Suite/issues/183#issuecomment-7926632027) wijst mogelijk op PR-gerelateerde vervolgruns, onbewezen.
-- Builder CPython 3.12.3, spec vereist 3.13; verplichte suites NOT RUN; root CI groen is geen modulebewijs. Geen review-/merge-goedkeuring, geen repair of retry.
-- Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
+| Onderdeel | Stand |
+| --- | --- |
+| GPT-regie, GitHub en handmatige Cursor/Claude-handoff | afzonderlijke onderdelen eerder bewezen |
+| QuantMetrics owner-only intake | aanwezig op laatst gepinde main `220b4e1997143d96cc85b15553aff490db166727`, blob `99331aa7d90af28bfde7268b945e97765b7bbd92`; niet vrijgegeven |
+| Automatische reviewoverdracht / GPT-terugkoppeling / reparaties | niet end-to-end bewezen |
+| n8n | historisch MCP read-only hersteld; geen verplichte toegang meer, geen live meting in deze ronde |
+| Offline AE-testbewijs | 62/62 volgens reviews op PR #18; geen CI-PASS of productiebewijs |
+| Extra-runincident N6 | open; alle nieuwe cloudstarts BLOCKED |
+
+## Harde grenzen
+
+- O1–O3, B1/replay, N1-identiteit (alle drie), N4-provenance, providercontract, productie-CAS/claimsemantiek, settlement, budget, incident, runtime, evidenceherkomst en afzonderlijke pilotautorisatie blijven ongewijzigd. Geen herclassificatie van een gate omdat de architectuur eenvoudiger wordt.
+- N6: geen nieuwe cloudstart op welke route ook, inclusief owner-UI; geen auto-retry of follow-up. Onbekende run/gebruik = STOP. Lokale AI alleen na afzonderlijk besluit over incidentbereik, budget en doelprojectgates.
+- Budgetdoel EUR 150/maand, on-demand uit volgens laatste bevestiging; actuele private ruimte vóór betaalde actie controleren. Geen hardcap-claim. Exact-head review, max. twee correcties, owner-merge.
+- n8n-2FA was volgens [owner-melding](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7984066676) uit; actuele stand onbekend. Owner verifieert/herstelt apart. Oude live POST-workflow niet starten. Read-only MCP behouden; geen OAuth-verbreding.
+- QuantMetrics blijft gepauzeerd tot toepasselijk gereviewd owner-besluit. QD-003 [#183](https://github.com/roelofgootjesgit/QuantMetrics-Suite/issues/183) / [#186](https://github.com/roelofgootjesgit/QuantMetrics-Suite/pull/186) geparkeerd: N6, CPython 3.13, correcte lock en onafhankelijke suite-reproductie vereist. 3.12.3/root-CI geen modulebewijs. Geen QD-003 repair, retry of merge.
+- Eventuele PROP-01-route vereist Phase A-acceptatie inclusief afwijkingen #142/#146, Gate 5, overige toepasselijke gates, #104-safeguards, manifest op daadwerkelijke base, design-review, budget/2FA en vrij WIP; geen actuele vrijgave.
 
 ## Eerstvolgende actie
-PR #15 gemerged op 63713eb9cbfc435bfb41cfa00dfde49d1b0dcbbb. Runtimeproef 126–130 empirische PASS; [bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7984597246). Actieve gate: haalbaarheid van beveiligde dispatch binnen bestaande n8n. O3, providercontract, bewijsherkomst en drie N1-gates blijven BLOCKED. Zie [routekaart](docs/decision-autonomy-first.md). WIP=1; geen productieactivatie, betaalde start of QD-003-merge.
+
+**Read-only gap-analyse van de vier koppelingen** volgens de V1-routekaart; voorstel voor kleinste uitvoerbare pakket met bewijs, uren, gates en owner-beslispunten. Geen nieuwe build, cloudstart, productiewijziging of betaalde API-call. Reconciliatie van issue #6 en verdere gatebesluiten uitsluitend afzonderlijk na review/owner-akkoord.
+
+Historische context, links en runbewijs: [STATUS op de vorige main](https://github.com/roelofgootjesgit/AgentEnsemble/blob/18aefb282d9144d31aa59385b2f39e28e7e614f5/STATUS.md), [issue #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6) en [dispatchregister](docs/dispatchregister.md). Gebruik die gericht voor incidenten/audit, niet als standaard sessiecontext.

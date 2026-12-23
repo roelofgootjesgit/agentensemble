@@ -1,20 +1,17 @@
 # Opdracht
 
-## Doel
+## Identiteit en scope
+- Taak-ID, immutable repository-ID en issue-ID, repository, exacte base-SHA
+- Doel en risico/high-impact
+- Allowed files en uitgesloten acties
+- Werkvorm, runtime en proof tier
 
-Beschrijf het gewenste resultaat.
-
-## Project en scope
-
-- Repository en basiscommit
-- Bestanden of onderdelen binnen scope
-- Uitgesloten acties
-
-## Acceptatie
-
-- Beschrijf het meetbare resultaat.
-- Noem de relevante tests.
+## Gates en acceptatie
+- Actuele project-, incident-, budget-, WIP-, runtime- en reviewvoorwaarden; owner-autorisatie waar vereist
+- Meetbaar resultaat, relevante testcommando's en CI
+- Maximaal twee correcties (strenger contract wint); geen automatische retry/start/merge
 
 ## Oplevering
-
-Lever een PR met wijzigingen, testresultaten en resterende risico's. Meld de exacte head-SHA. Merge niet zelfstandig.
+- PR-link, exacte base/head, volledige diff, test-/CI-bewijs
+- Run-ID's, reconciliatie, kostenstatus, open risico's en review-SHA/verdict waar toepasselijk
+- STOP/BLOCKED bij ontbrekend bewijs; owner beslist over merge

@@ -1,15 +1,11 @@
-# Werkwijze voor Agentensemble
+# AgentEnsemble — instructies voor GPT, Cursor en Claude
 
-Houd wijzigingen klein en samenhangend. Gebruik één taak met doel, scope en acceptatiecriteria.
-
-- Begin met [STATUS.md](STATUS.md) en alleen de daarin gelinkte actieve taak; hergebruik vastgelegde besluiten en lees extra context alleen indien nodig.
-- Gebruik bij hervatten de vaste n8n-workflowlink en bestaande credentials zoals vastgelegd in STATUS.md. Controleer actuele toegang en nieuwste PR; maak geen nieuwe koppelingen vanwege een nieuw gesprek.
-- Lees de projectinstructies van het doelproject voordat je werk uitvoert.
-- Bouw en test binnen de afgesproken scope.
-- Geef de reviewer de volledige diff en de exacte commit-SHA.
-- Laat Claude de eindversie via de browser beoordelen; gebruik de API-route uitsluitend na afzonderlijke toestemming en budgetcontrole. Gebruik GPT-triage in chat; betaalde triage is afzonderlijke opt-in.
-- Stop bij ontbrekende context, veranderde SHA, onduidelijke toestemming of onverwachte kosten.
-- De eigenaar beslist over merges en toestemming voor betaalde runs.
-- Plaats nooit credentials, privégesprekken of klantgegevens in deze repository.
-- Lees docs/werkwijze.md voor de herbruikbare bouw- en reviewroute.
-- Wijzig bij aanpassingen aan de gecombineerde workflow de generator, tests en gegenereerde JSON samen.
+- Start bij [STATUS.md](STATUS.md), lees alleen de actieve taak en zo nodig de [routekaart](docs/decision-autonomy-first.md). GitHub is de centrale context; herhaal geen oude chatgeschiedenis.
+- Richting: GitHub-first, zonder n8n als verplichte schakel. Hergebruik bestaande voorzieningen; geen nieuwe stack of workflow zonder aantoonbare noodzaak en gereviewd owner-besluit.
+- Eén actieve taak (WIP=1 accountbreed). Lees AGENTS.md en de gates van het doelproject. Gebruik [taaktemplate](templates/task.md) en [werkwijze](docs/werkwijze.md).
+- GPT ontwerpt en stuurt; Cursor bouwt en test; Claude reviewt onafhankelijk op exacte head/base en volledige diff; owner beslist over merge. Maximaal twee correctierondes, strenger taakcontract wint.
+- Autonomie is het einddoel, geen huidige vrijgave. N6 blokkeert alle nieuwe cloudstarts, ook via owner-UI, Actions, n8n of API. Geen lokale AI-sessie zonder afzonderlijk gereviewde toestemming en preflight.
+- Geen impliciete gatewijziging: bestaande incident-, dispatch-, claim-, budget-, runtime-, review-, project- en pilotgates gelden. Onbekend bewijs, head/base-drift, extra/unknown run, ontbrekende checks of kostenonzekerheid = STOP/BLOCKED. Geen automatische retry.
+- Browser-first Claude-review blijft de bewezen handmatige route; betaalde API-review/triage alleen afzonderlijk geautoriseerd na budgetcontrole. Geen credentials of privégegevens publiceren; read-only MCP behouden, geen OAuth-verbreding.
+- n8n-workflows, generator, tests en oude bewijsstukken blijven behouden, maar niet activeren, importeren of opnieuw bouwen. Als later een workflowwijziging apart wordt toegestaan, generator, tests en gegenereerde JSON samen wijzigen.
+- Geen merge, betaalde actie, agentstart of productieactivatie zonder toepasselijke owner-autorisatie.
