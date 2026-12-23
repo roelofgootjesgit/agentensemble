@@ -16,6 +16,7 @@ Bijgewerkt 2026-12-23 (CET). Dit bestand is het korte operationele overdrachtspu
 - Betaalde starts blijven onder de bestaande autorisatie-, budget- en incidentgates vallen. Een link is geen startautorisatie.
 
 ## Besluiten
+- **Owner-besluit 23 december: AgentEnsemble autonoom afbouwen vóór QuantMetrics.** Zie [vast besluit en acceptatiecriteria](docs/decision-autonomy-first.md). Niet opnieuw ter discussie stellen zonder nieuw owner-besluit of concrete technische blokkade.
 - QuantMetrics gepauzeerd tot AE-STABILITY-001 geaccepteerd is. QD-003 behouden, niet opnieuw bouwen of mergen.
 - GPT regie/triage; Cursor bouwt; Claude onafhankelijke, exact-head review; owner beslist over betaalde starts en merges.
 - Bestaande n8n en credentials behouden; geen credentialwaarden in repo/chat. Browser-first review, betaalde API alleen expliciet opt-in. Behoud veiligheids- en projectspecifieke gates; geen automatische retries.
@@ -44,7 +45,4 @@ Bijgewerkt 2026-12-23 (CET). Dit bestand is het korte operationele overdrachtspu
 - Hervatten pas na stabilisatiebesluit en afzonderlijke incidentresolutie; behoud QD-003 gates.
 
 ## Eerstvolgende actie
-Design PR #14 gemerged op 9945ac8a4a4aadd8c51400048705fe9d9910ba69. Owner autoriseerde uitsluitend offline V2-implementatie; O1 aanvaard. O3 owner-only autorisatie blijft BLOCKED. Geen betaalde start, productieactivatie of QD-003-merge.
-
-## Productieadapter V2 — offline
-Zie [Productieadapter V2](docs/dispatchregister.md). Draft [PR #15](https://github.com/roelofgootjesgit/AgentEnsemble/pull/15) sluit de resterende B1-blocker: RELEASED_NO_RUN eist lege runIds. Drie N1-gates blijven verplicht vóór productieactivatie en zijn niet geïmplementeerd: legacy agent-ID verificatie, issue_number-binding aan issue_id, agent-ID uit het ledger. Productie-dispatch blijft geblokkeerd; O3 owner-only blijft BLOCKED. WIP=1; #13 en QuantMetrics wachten.
+PR #15 gemerged op 63713eb9cbfc435bfb41cfa00dfde49d1b0dcbbb. Runtimeproef 126–130 empirische PASS; [bewijs](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6#issuecomment-7984597246). Actieve gate: haalbaarheid van beveiligde dispatch binnen bestaande n8n. O3, providercontract, bewijsherkomst en drie N1-gates blijven BLOCKED. Zie [routekaart](docs/decision-autonomy-first.md). WIP=1; geen productieactivatie, betaalde start of QD-003-merge.
