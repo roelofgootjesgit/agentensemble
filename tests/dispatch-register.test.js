@@ -38,6 +38,9 @@ test('exact approval, known runtime/incident, complete inventory and EUR 150 bou
 });
 test('owner-only authorization remains blocked and never authorizes production dispatch', () => {
   assert.equal(productionGates().ownerOnlyAuthorization,'BLOCKED');
+  assert.equal(productionGates().legacyAgentIdVerification,'BLOCKED');
+  assert.equal(productionGates().issueNumberBoundToIssueId,'BLOCKED');
+  assert.equal(productionGates().ledgerAgentIdRead,'BLOCKED');
   assert.equal(productionGates().productionDispatchAuthorized,false);
   assert.throws(()=>assertProductionDispatchAllowed(),/owner-only/);
 });

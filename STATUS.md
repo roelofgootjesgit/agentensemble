@@ -1,6 +1,6 @@
 # AgentEnsemble — STATUS / start hier
 
-Bijgewerkt 2026-12-22 (CET). Dit bestand is het korte operationele overdrachtspunt, niet het volledige handboek. Projectregels in AGENTS.md blijven leidend. Werkplan en beslislog: [AE-STABILITY-001 #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6). Algemene werkwijze: [docs/werkwijze.md](docs/werkwijze.md).
+Bijgewerkt 2026-12-23 (CET). Dit bestand is het korte operationele overdrachtspunt, niet het volledige handboek. Projectregels in AGENTS.md blijven leidend. Werkplan en beslislog: [AE-STABILITY-001 #6](https://github.com/roelofgootjesgit/AgentEnsemble/issues/6). Algemene werkwijze: [docs/werkwijze.md](docs/werkwijze.md).
 
 ## Hervatten in een nieuw gesprek
 1. Lees dit bestand en uitsluitend de gelinkte actieve taak/PR. Lees extra bestanden pas bij een concrete ontbrekende vraag.
@@ -47,4 +47,4 @@ Bijgewerkt 2026-12-22 (CET). Dit bestand is het korte operationele overdrachtspu
 Design PR #14 gemerged op 9945ac8a4a4aadd8c51400048705fe9d9910ba69. Owner autoriseerde uitsluitend offline V2-implementatie; O1 aanvaard. O3 owner-only autorisatie blijft BLOCKED. Geen betaalde start, productieactivatie of QD-003-merge.
 
 ## Productieadapter V2 — offline
-Zie [Productieadapter V2](docs/dispatchregister.md). Draft [PR #15](https://github.com/roelofgootjesgit/AgentEnsemble/pull/15) herziet B1–B4 en N1–N2 na REQUEST CHANGES. Productie-dispatch blijft geblokkeerd; O3 owner-only blijft BLOCKED. WIP=1; #13 en QuantMetrics wachten.
+Zie [Productieadapter V2](docs/dispatchregister.md). Draft [PR #15](https://github.com/roelofgootjesgit/AgentEnsemble/pull/15) sluit de resterende B1-blocker: RELEASED_NO_RUN eist lege runIds. Drie N1-gates blijven verplicht vóór productieactivatie en zijn niet geïmplementeerd: legacy agent-ID verificatie, issue_number-binding aan issue_id, agent-ID uit het ledger. Productie-dispatch blijft geblokkeerd; O3 owner-only blijft BLOCKED. WIP=1; #13 en QuantMetrics wachten.

@@ -207,10 +207,15 @@ function planReconciledReceipt(row, evidence, now=Date.now()) {
     fail('reconciled receipt is not the original provider response');
   return mutation(row,replaceActive(s,{...c,state:'RUN_RECORDED_RECONCILED',runId:run.id,receiptKind:'reconciled'}));
 }
+function requireEmptyReleaseRunIds(inventory) {
+  if(!inventory || !Array.isArray(inventory.runIds) || inventory.runIds.length)
+    fail('release inventory requires an explicitly empty runIds array');
+}
 function planReleaseNoRun(row, evidence, now=Date.now()) {
   const s=read(row),c=activeClaim(s);
   requireOwnerDecision(evidence?.ownerDecision, now, 'release_no_run');
   requireInventoryEvidence(evidence?.inventory, now, {agentId:c.agentId});
+  requireEmptyReleaseRunIds(evidence?.inventory);
   if(c.state==='CLAIMED_UNKNOWN') {
     if(evidence.dispatchAbsent!==true || evidence.postStarted===true)
       fail('CLAIMED_UNKNOWN recovery requires confirmed absence of dispatch');

@@ -9,6 +9,10 @@ const MAX_AGE_MS = 5 * 60 * 1000;
 const OWNER_ONLY_AUTHORIZATION_PROVEN = false;
 const RUNTIME_REPLAY_BOUNDARY_PROVEN = false;
 const PROVIDER_CREATE_CONTRACT_PROVEN = false;
+// Pre-activation N1 gates. Recorded only; not implemented in this revision.
+const LEGACY_AGENT_ID_VERIFIED = false;
+const ISSUE_NUMBER_BOUND_TO_ISSUE_ID = false;
+const LEDGER_AGENT_ID_READ = false;
 const sha = value => typeof value === 'string' && /^[a-f0-9]{40}$/.test(value);
 const digest = value => createHash('sha256').update(value).digest('hex');
 const positive = value => Number.isSafeInteger(value) && value > 0;
@@ -30,6 +34,9 @@ function productionGates() {
     ownerOnlyAuthorization: OWNER_ONLY_AUTHORIZATION_PROVEN ? 'PROVEN' : 'BLOCKED',
     runtimeReplayBoundary: RUNTIME_REPLAY_BOUNDARY_PROVEN ? 'PROVEN' : 'BLOCKED',
     providerCreateContract: PROVIDER_CREATE_CONTRACT_PROVEN ? 'PROVEN' : 'BLOCKED',
+    legacyAgentIdVerification: LEGACY_AGENT_ID_VERIFIED ? 'PROVEN' : 'BLOCKED',
+    issueNumberBoundToIssueId: ISSUE_NUMBER_BOUND_TO_ISSUE_ID ? 'PROVEN' : 'BLOCKED',
+    ledgerAgentIdRead: LEDGER_AGENT_ID_READ ? 'PROVEN' : 'BLOCKED',
     productionDispatchAuthorized: false,
   });
 }
@@ -152,4 +159,6 @@ async function claimOffline(root, evidence, now = Date.now()) {
 module.exports = { prepareClaim, taskHash, claimOffline, claimKey, requireOwnerDecision,
   requireInventoryEvidence, requireBudgetEvidence, requireFreshTimestamp, fresh,
   productionGates, assertProductionDispatchAllowed, OWNER_ONLY_AUTHORIZATION_PROVEN,
-  RUNTIME_REPLAY_BOUNDARY_PROVEN, PROVIDER_CREATE_CONTRACT_PROVEN, MAX_MONTH_CENTS, MAX_AGE_MS };
+  RUNTIME_REPLAY_BOUNDARY_PROVEN, PROVIDER_CREATE_CONTRACT_PROVEN,
+  LEGACY_AGENT_ID_VERIFIED, ISSUE_NUMBER_BOUND_TO_ISSUE_ID, LEDGER_AGENT_ID_READ,
+  MAX_MONTH_CENTS, MAX_AGE_MS };

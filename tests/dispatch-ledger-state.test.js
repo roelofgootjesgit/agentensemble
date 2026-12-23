@@ -21,7 +21,7 @@ function evidence(issueId=1, edits={}) {
 }
 const owner=(action)=>({allowed:true,action,decisionId:'dec-'+action,source:'owner_only_trigger',checkedAt});
 const inv=(agentId, extra={})=>({complete:true,paginationComplete:true,activeOrUnknownIds:[],
-  source:'provider_get',checkedAt,agentId,...extra});
+  runIds:[],source:'provider_get',checkedAt,agentId,...extra});
 const budgetOk=(extra={})=>({month:'2026-12',onDemandDisabled:true,spentCents:1000,committedCents:0,
   estimatedMaxCents:4000,source:'owner_attestation',checkedAt,...extra});
 const activeOf=row=>JSON.parse(row.stateJson).claims.find(x=>x.key===JSON.parse(row.stateJson).activeKey);
@@ -126,6 +126,33 @@ test('both recovery paths succeed only with owner decision; 404-only POST_STARTE
   posted=confirm(posted,planReleaseNoRun(posted,{ownerDecision:owner('release_no_run'),inventory:postedInv,
     httpStatus:404,createNotProcessed:true,pendingImpossible:true},now));
   assert.equal(JSON.parse(posted.stateJson).claims[0].state,'RELEASED_NO_RUN');
+  assert.throws(()=>planClaim(posted,evidence(2),now),/consumed key/);
+});
+test('B1 release requires an explicitly empty runIds array on both recovery paths',()=>{
+  const claimed=claim();
+  const good=inv(activeOf(claimed).agentId);
+  const releaseClaimed=inventory=>({ownerDecision:owner('release_no_run'),inventory,dispatchAbsent:true});
+  const {runIds, ...missing}=good;
+  void runIds;
+  assert.throws(()=>planReleaseNoRun(claimed,releaseClaimed(missing),now),/empty runIds/);
+  assert.throws(()=>planReleaseNoRun(claimed,releaseClaimed({...good,runIds:null}),now),/empty runIds/);
+  assert.throws(()=>planReleaseNoRun(claimed,releaseClaimed({...good,runIds:'none'}),now),/empty runIds/);
+  assert.throws(()=>planReleaseNoRun(claimed,releaseClaimed({...good,runIds:[runId]}),now),/empty runIds/);
+  const released=confirm(claimed,planReleaseNoRun(claimed,releaseClaimed(good),now));
+  assert.equal(JSON.parse(released.stateJson).claims[0].state,'RELEASED_NO_RUN');
+  assert.throws(()=>planClaim(released,evidence(1),now),/consumed key/);
+  const posted=post(claim(2));
+  const postedInv=inv(activeOf(posted).agentId);
+  const releasePosted=inventory=>({ownerDecision:owner('release_no_run'),inventory,httpStatus:404,
+    createNotProcessed:true,pendingImpossible:true});
+  const postedMissing={...postedInv};
+  delete postedMissing.runIds;
+  assert.throws(()=>planReleaseNoRun(posted,releasePosted(postedMissing),now),/empty runIds/);
+  assert.throws(()=>planReleaseNoRun(posted,releasePosted({...postedInv,runIds:{}}),now),/empty runIds/);
+  assert.throws(()=>planReleaseNoRun(posted,releasePosted({...postedInv,runIds:[runId]}),now),/empty runIds/);
+  const postedReleased=confirm(posted,planReleaseNoRun(posted,releasePosted(postedInv),now));
+  assert.equal(JSON.parse(postedReleased.stateJson).claims[0].state,'RELEASED_NO_RUN');
+  assert.throws(()=>planClaim(postedReleased,evidence(2),now),/consumed key/);
 });
 test('settlement books actual costs and releases only WIP; unknown costs block',()=>{
   let row=post(claim());
