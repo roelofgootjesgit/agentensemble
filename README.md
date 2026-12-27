@@ -1,6 +1,6 @@
 # AgentEnsemble
 
-Eén opdracht vanuit GPT naar Cursor, tests en CI, onafhankelijke Claude-review, maximaal twee correcties en een mergeklare PR voor de owner.
+Eén opdracht vanuit GPT naar Cursor, tests en CI, risicogestuurde review volgens importance 1–5, maximaal twee gerichte correcties en een mergeklare PR voor de owner.
 
 **Doelarchitectuur: GitHub-first, zonder verplichte n8n-afhankelijkheid.** De volledige automatische loop is nog niet operationeel bewezen. Geen implementatie- of startvrijgave door deze documentatie.
 
@@ -12,7 +12,7 @@ Eén opdracht vanuit GPT naar Cursor, tests en CI, onafhankelijke Claude-review,
 - [AGENTS.md](AGENTS.md) — bindende werkgrenzen.
 - [Taaktemplate](templates/task.md) — minimale taakcontext.
 
-GitHub bewaart issues, exacte SHA's, PR's en bewijs. De bestaande owner-only Cursor-intake en CI in QuantMetrics zijn hergebruikkandidaten, niet vrijgegeven. De huidige handmatige Claude-review blijft bruikbaar onder bestaande gates; automatisering daarvan en correcties zijn nog te verifiëren.
+GitHub bewaart issues, exacte SHA's, PR's en bewijs. De bestaande owner-only Cursor-intake en CI in QuantMetrics zijn hergebruikkandidaten, niet vrijgegeven. De huidige handmatige Claude-review blijft bruikbaar voor taken die onafhankelijke review vereisen; automatisering daarvan en correcties zijn nog te verifiëren.
 
 ## Behouden legacy
 
