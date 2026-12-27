@@ -2,6 +2,10 @@
 
 Datum: 2026-12-23. **Owner-richting in gesprek; documentatievoorstel ter review. Geen merge- of uitvoeringsmandaat.** Dit voorstel wijzigt de architectuurroute (n8n niet verplicht), niet de bestaande veiligheidsbesluiten. Autonomie blijft het doel. QuantMetrics-pauze en projectgates blijven geldig tot expliciete gereviewde wijziging.
 
+## Scope of this historical automation route
+
+The proposed automation-specific gates below remain in force for that future pilot. For direct human-directed development, use [lean workflow v2](werkwijze.md), as proposed by the owner on 2026-12-27: proportional review, no blanket Claude requirement for low-risk work. This does not release or amend any existing automation pilot or incident gate.
+
 ## Definitie van klaar
 
 Eén opdracht vanuit GPT levert zelfstandig een mergeklare PR: scope en risico bepaald, Cursor bouwt/test, relevante CI groen, Claude onafhankelijk reviewt op de exacte head, GPT verwerkt verdict en stuurt zo nodig maximaal twee geautoriseerde correcties, owner beslist over merge. Geen handmatig kopiëren tussen de diensten als structurele voorwaarde voor V1. Alle taak-, run-, kosten- en reviewbewijzen traceerbaar in GitHub. Financieel en operationeel mandaat vooraf begrensd en technisch afgedwongen waar vereist. Een losse werkende koppeling, mock of handmatige browserreview is niet hetzelfde als een bewezen autonome cyclus.
@@ -36,7 +40,7 @@ Afzonderlijk geautoriseerde pilot is pas mogelijk na N6-afsluiting en alle toepa
 
 N6, O1/O2/O3, B1/replay, N1 (legacy-ID, immutable issue-ID, agent-ID uit ledger), N4, productie-CAS/claim, providercontract, evidenceherkomst, settlement, budget, runtime en afzonderlijke pilotautorisatie blijven van kracht. De routekeuze maakt geen gate automatisch niet van toepassing. Eventuele architectuurspecifieke vervanging vereist afzonderlijk gereviewd gelijkwaardig bewijs plus owner-besluit. Onverklaarde extra runs blokkeren alle cloudstarts, inclusief owner-click, Actions, n8n, API. Geen automatische retry/follow-up, geen onbekende kosten, WIP=1, on-demand uit, EUR 150/maand doel (geen hardcap). 2FA verifiëren/herstellen apart; geen secrets in repo, geen bredere MCP/OAuth. Lokale Cursor alleen na expliciet N6-scopebesluit en toepasselijke preflight.
 
-QuantMetrics QD-003 blijft geparkeerd. Ook de PROP-01-manifest/Phase A/Gate 5/#104/design-review en overige gates uit AE-DECISION-002 blijven voor eventuele lokale onderzoeksroute gelden. Geen automatische hervatting of gatevrijgave. Importance Score (#13) blijft latere optie, geen reviewbypass.
+QuantMetrics QD-003 blijft geparkeerd. Ook de PROP-01-manifest/Phase A/Gate 5/#104/design-review en overige gates uit AE-DECISION-002 blijven voor eventuele lokale onderzoeksroute gelden. Geen automatische hervatting of gatevrijgave. Importance Score (#13) is de voorgestelde default voor directe ontwikkeling volgens lean workflow v2; voor deze automatiseringspilot blijft wijziging van reviewgates apart te autoriseren.
 
 ## Historische besluiten en bewijs
 
